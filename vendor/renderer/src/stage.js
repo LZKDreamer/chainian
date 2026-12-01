@@ -993,7 +993,11 @@ export function createStage(
       step(it.lay, it === item && st.open ? 1 : 0, 70, 15, dt);
       // stiff as it is, the stock gives a little: the free edge trails as it swings, and leads
       // when it's pulled by it
-      it.bend.value = clamp(it.th.v * (dragging && it === item ? 0.035 : -0.05), -0.32, 0.32);
+      // Let the cover settle flat before its spring can bend the free edge through the stack.
+      // The small rebound at the hinge can otherwise push that edge across the insert and flash
+      // its dark underside while the card closes.
+      const flex = smooth(0, 0.16, it.th.x);
+      it.bend.value = clamp(it.th.v * (dragging && it === item ? 0.035 : -0.05) * flex, -0.32, 0.32);
     }
     canvas.style.cursor = ptr.down ? '' : link || reachable ? 'pointer' : grab ? 'grab' : '';
     // a light that's flaring blooms the more
