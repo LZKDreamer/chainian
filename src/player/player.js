@@ -40,6 +40,10 @@
   });
   var embedded = !!window.__EMBED || query.embed === '1';
   var embeddedCompact = !!window.__EMBED_COMPACT || query.compact === '1';
+  // 制作台里的预览默认**不演开场**，一进来就是那张卡：编辑时看的是封面，不是信封。
+  // 想看拆封就点「重播开场」，那条路带 ritual=1，走完整仪式。
+  var ritual = !!window.__EMBED_RITUAL || query.ritual === '1';
+  var direct = embedded && !ritual && !embeddedCompact;
   var card = window.CardCodec.decode(cardHash.replace(/^#/, '').replace(/!.*$/, ''));
 
   if (!card || !byId[card.theme]) {
@@ -80,7 +84,10 @@
     var page = {
       heading: '',
       hintText: '轻触卡片，打开它',
-      turnOver: true
+      turnOver: true,
+      // 预览里卡片放大了一档、下面又压着工具栏，抬起来一点才不打架
+      // 预览框比整屏矮得多，底部还压着工具栏：抬一点，卡片才不被压住
+      lift: embedded ? 0.12 : undefined
     };
     return {
       theme: theme,
@@ -402,7 +409,7 @@
   // 预览里卡片只有三四百像素宽，贴图长边 1280 是三四倍浪费；像素比和多重采样也降一档。
   // 这些只影响这一处内嵌预览，扫码打开的正是全画质那张卡。
   if (embedded) {
-    window.__GC_PERF = { long: 640, dprCap: 1.5, samples: 2 };
+    window.__GC_PERF = { long: 640, dprCap: 1.5, samples: 2, cardScale: 1.12 };
     document.body.classList.add('is-embed');
   }
   // 分享页那条窄预览：一进来就亮卡片，别先闪一下被裁掉的信封
@@ -417,6 +424,9 @@
     body.classList.add('stage-card');
     soundBtn.hidden = false;
     soundBtn.setAttribute('data-muted', '');
+  } else if (direct) {
+    // 预览里首页就是卡：不再有「轻触火漆，拆开这封信」这一步（is-embed 也把提示收起来了）
+    reveal();
   } else {
     // 包一层：直接把 open 挂上去的话，click 事件会被当成 quiet 参数传进去，真人点反而不响
     seal.addEventListener('click', function () { open(); });

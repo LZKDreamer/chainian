@@ -29,6 +29,7 @@
       error.hidden = true;
       setStatus(statusText());
       sendState();
+      if (options.onReady) options.onReady();
     }
 
     function showError() {
@@ -37,6 +38,8 @@
       loading.hidden = true;
       error.hidden = false;
       setStatus('等待重试');
+      // 首屏失败由启动页收口（maker.js），这里只管重载按钮那条路
+      if (options.onError) options.onError();
     }
 
     function post(message) {
@@ -68,12 +71,15 @@
       post({ type: 'zhijian:preview-view', mode: previewMode, compact: compact });
     }
 
-    function reload() {
+    // ritual：演一遍真实的拆火漆开场。平时（封面预览）不演——编辑时看的是卡，不是信封；
+    // 想看仪式就点「重播开场」或工艺面板里那个「播放真实拆信效果」。
+    function reload(flags) {
+      var ritual = !!(flags && flags.ritual);
       var version = ++loadVersion;
       ready = false;
       loading.hidden = false;
       error.hidden = true;
-      setStatus('正在准备');
+      setStatus(ritual ? '正在装封' : '正在准备');
       clearTimeout(deadline);
       deadline = setTimeout(function () {
         if (version === loadVersion) showError();
@@ -88,7 +94,7 @@
       if (window.MAKER_EMBED_URL) {
         frame.removeAttribute('srcdoc');
         frame.src = window.MAKER_EMBED_URL + '?embed=1' + (compact ? '&compact=1' : '') +
-          '&v=' + version + '#' + options.getPayload();
+          (ritual ? '&ritual=1' : '') + '&v=' + version + '#' + options.getPayload();
         return;
       }
 
@@ -105,7 +111,8 @@
       }
       var cardHash = '#' + options.getPayload();
       var boot = 'window.__CARD_PAYLOAD_HASH=' + JSON.stringify(cardHash).replace(/<\//g, '<\\/') +
-        ';window.__EMBED=1;window.__EMBED_COMPACT=' + (compact ? 1 : 0) + ';';
+        ';window.__EMBED=1;window.__EMBED_COMPACT=' + (compact ? 1 : 0) +
+        ';window.__EMBED_RITUAL=' + (ritual ? 1 : 0) + ';';
       var bootstrap = '<script>' + boot + '<\/script>';
       var insertAt = head.index + head[0].length;
       source = source.slice(0, insertAt) + bootstrap + source.slice(insertAt);
@@ -125,9 +132,10 @@
       else if (event.data.status === 'failed') showError();
     });
 
-    document.querySelector('#replayPreview').addEventListener('click', reload);
-    document.querySelector('#retryPreview').addEventListener('click', reload);
-    document.querySelector('#sealReplay').addEventListener('click', reload);
+    var playRitual = function () { reload({ ritual: true }); };
+    document.querySelector('#replayPreview').addEventListener('click', playRitual);
+    document.querySelector('#sealReplay').addEventListener('click', playRitual);
+    document.querySelector('#retryPreview').addEventListener('click', function () { reload(); });
 
     reload();
     return { update: update, reload: reload, setMode: setMode, setCompact: setCompact };

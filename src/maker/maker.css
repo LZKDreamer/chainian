@@ -302,3 +302,91 @@ body.is-packaging .live-preview__replay{display:none}
 @media(max-width:560px) and (max-height:820px){
   .poster-frame{width:min(100%,220px)}
 }
+
+/* ---------------------------------------------------------------- 启动页
+   预览就绪之前挡住整个制作台。视觉语言和播放器的火漆信封一致（同一套纸色、同一颗蜡），
+   但只用 transform / opacity 做动效——它和预览里的 WebGL 抢的是同一块 GPU。 */
+.boot{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:32px;
+  background:
+    radial-gradient(118% 86% at 50% 38%,#fbf6ec 0%,#f5edde 52%,#ebdfc9 100%);
+  opacity:1;transition:opacity .5s ease,visibility .5s}
+.boot::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(112% 78% at 50% 50%,transparent 54%,rgba(96,72,46,.14) 100%)}
+.boot.is-going{opacity:0;visibility:hidden;pointer-events:none}
+.boot[hidden]{display:none}
+body.is-booting{overflow:hidden}
+
+.boot__stage{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;
+  transform:translateY(-1.5vh);animation:bootIn .8s cubic-bezier(.16,1,.3,1) both}
+@keyframes bootIn{from{opacity:0;transform:translateY(calc(-1.5vh + 10px))}to{opacity:1;transform:translateY(-1.5vh)}}
+
+
+/* 信封：和播放器同一套画法，去掉拆封交互，只留「它在呼吸」 */
+.boot__env{position:relative;width:min(40vw,136px);aspect-ratio:5/6.6;
+  margin:0 0 clamp(26px,5vh,44px);animation:bootFloat 5.6s ease-in-out infinite}
+@keyframes bootFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-.35deg)}}
+.boot__shadow{position:absolute;left:7%;right:7%;bottom:-10%;height:13%;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(90,66,42,.28),transparent 78%);filter:blur(5px);
+  animation:bootShadow 5.6s ease-in-out infinite}
+@keyframes bootShadow{0%,100%{opacity:.9;transform:scale(1)}50%{opacity:.62;transform:scale(.94)}}
+.boot__body{position:absolute;inset:0;border-radius:3px;
+  background:linear-gradient(158deg,#fdf9ef 0%,#f7f0e1 46%,#eee3cd 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 24px 42px -22px rgba(74,52,30,.62),
+    0 3px 6px -3px rgba(74,52,30,.22)}
+.boot__crease{position:absolute;inset:0;width:100%;height:100%;z-index:5;
+  fill:none;stroke:rgba(122,98,68,.24);stroke-width:.7;vector-effect:non-scaling-stroke}
+.boot__flap{position:absolute;left:0;right:0;top:0;height:56%;z-index:4;
+  background:linear-gradient(178deg,#fffcf4 0%,#fbf5e7 58%,#f2e8d3 100%);
+  clip-path:polygon(0 0,100% 0,50% 100%);
+  filter:drop-shadow(0 6px 9px rgba(96,70,42,.2))}
+.boot__flap::after{content:'';position:absolute;inset:0;
+  background:linear-gradient(102deg,rgba(255,255,255,.5) 0%,transparent 36%,transparent 64%,rgba(120,96,66,.06) 100%)}
+.boot__seal{position:absolute;left:50%;top:56%;z-index:6;display:grid;place-items:center;
+  width:34%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(58% 54% at 36% 28%,#c9573f 0%,#ac4030 34%,#8a2a1d 62%,#6b1d14 86%,#571610 100%);
+  box-shadow:0 9px 17px -8px rgba(66,18,10,.72),0 2px 3px rgba(66,18,10,.2);
+  animation:bootSeal 3.4s ease-in-out infinite}
+@keyframes bootSeal{0%,100%{transform:translate(-50%,-50%) scale(1)}52%{transform:translate(-50%,-50%) scale(1.05)}}
+.boot__seal::before{content:'';position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(34% 26% at 32% 22%,rgba(255,236,224,.5) 0%,rgba(255,236,224,.1) 58%,transparent 74%);
+  animation:bootWax 3.4s ease-in-out infinite}
+@keyframes bootWax{0%,100%{opacity:.55}52%{opacity:.95}}
+.boot__seal::after{content:'';position:absolute;inset:9%;border-radius:50%;
+  border:1.5px solid rgba(255,199,172,.3);box-shadow:0 1px 1px rgba(255,214,196,.26)}
+.boot__seal b{position:relative;font-family:var(--serif);font-weight:400;line-height:1;
+  font-size:clamp(13px,3.6vw,16px);letter-spacing:.04em;color:rgba(255,228,211,.9)}
+
+.boot__title{margin:0 0 10px;font-family:var(--serif);font-size:clamp(23px,6.4vw,28px);
+  font-weight:400;letter-spacing:.34em;text-indent:.34em;color:var(--ink)}
+.boot__line{margin:0;font-size:12.5px;letter-spacing:.18em;color:rgba(88,64,46,.62)}
+
+.boot__dots{display:flex;gap:7px;margin:clamp(22px,4.2vh,32px) 0 0}
+.boot__dots i{width:5px;height:5px;border-radius:50%;background:rgba(140,104,74,.55);
+  animation:bootDot 1.5s ease-in-out infinite}
+.boot__dots i:nth-child(2){animation-delay:.16s}
+.boot__dots i:nth-child(3){animation-delay:.32s}
+@keyframes bootDot{0%,100%{opacity:.26;transform:scale(.82)}42%{opacity:1;transform:scale(1)}}
+
+/* 失败：把人留在启动页上，别把人扔进一个空工作台。
+   那句「马上就好」这时候只会显得敷衍，换成失败文案，别两句话叠在一起。 */
+.boot.is-failed .boot__dots{display:none}
+.boot.is-failed .boot__line{display:none}
+.boot__fail[hidden]{display:none}
+.boot__fail-title{margin:clamp(22px,4vh,30px) 0 7px;font-family:var(--serif);font-size:15px;
+  font-weight:400;letter-spacing:.16em;color:var(--ink)}
+.boot__fail-line{margin:0 0 16px;font-size:12px;letter-spacing:.1em;color:rgba(88,64,46,.6)}
+.boot__retry{border:1px solid rgba(150,96,74,.34);border-radius:999px;padding:9px 22px;
+  background:rgba(255,251,244,.92);color:#6b4a34;font-family:inherit;font-size:12px;
+  letter-spacing:.12em;cursor:pointer;transition:background .2s,border-color .2s}
+.boot__retry:hover{background:#fff8f0;border-color:rgba(150,96,74,.5)}
+.boot.is-failed .boot__env{animation:bootFloat 5.6s ease-in-out infinite,bootDull .6s ease both}
+@keyframes bootDull{to{opacity:.55;filter:saturate(.7)}}
+
+/* 预览框里的重载提示（只在「重播开场」时出现）：三点呼吸，不再有转圈和「正在点亮」 */
+.live-preview__loading{background:radial-gradient(ellipse at 50% 42%,#fff8ef,#f1e1dd)}
+.live-preview__dots{display:flex;gap:7px}
+.live-preview__dots i{width:5px;height:5px;border-radius:50%;background:rgba(150,93,102,.55);
+  animation:bootDot 1.5s ease-in-out infinite}
+.live-preview__dots i:nth-child(2){animation-delay:.16s}
+.live-preview__dots i:nth-child(3){animation-delay:.32s}
+.live-preview__loading-text{font-size:11px;letter-spacing:.16em;color:rgba(110,73,85,.62)}

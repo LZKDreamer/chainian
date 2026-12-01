@@ -606,7 +606,9 @@ export function createStage(
       // the whole print fits as a card would; the card itself is the part of it that's its body
       const { w: pw, h: ph } = item.def;
       const [bx, by, bw, bh] = item.body;
-      const k = Math.min(visH * (narrow ? 0.52 : 0.62), (visW * (narrow ? 0.78 : 0.5)) / (pw / ph)) / ph;
+      // 预览里没有信封和提示语，卡片可以再占大些（perf.cardScale，只有内嵌预览设）
+      const zoom = perf.cardScale ?? 1;
+      const k = Math.min(visH * (narrow ? 0.52 : 0.62) * zoom, (visW * (narrow ? 0.78 : 0.5) * zoom) / (pw / ph)) / ph;
       item.w = bw * k;
       item.h = bh * k;
       item.size.set(item.w, item.h);

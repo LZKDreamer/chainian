@@ -316,7 +316,7 @@ export async function mount(root, data) {
     fonts: { hand: HAND },
     record,
     autoplay: !!page.autoplay,
-    lift: 0.05,
+    lift: page.lift ?? 0.05,
     spin: page.turnOver !== false,
     holdFront: page.holdFront ?? 6.5,
     holdOpen: page.holdOpen ?? 6,

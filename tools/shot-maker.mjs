@@ -41,6 +41,8 @@ const problems = [];
   page.on('pageerror', (e) => problems.push('桌面：' + e.message));
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 });
   await page.goto(URL_MAKER, { waitUntil: 'load' });
+  // 首屏被启动页挡着（§6.19），等它退场再动手
+  await page.waitForFunction(() => document.querySelector('#boot')?.hidden === true, { timeout: 60000 });
   await new Promise((r) => setTimeout(r, 1200));
   await fill(page, 'christmas');
   // 预览默认停在封口状态，点火漆把它拆开，才能看到内页
@@ -60,6 +62,8 @@ const problems = [];
   page.on('pageerror', (e) => problems.push('手机：' + e.message));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true });
   await page.goto(URL_MAKER, { waitUntil: 'load' });
+  // 首屏被启动页挡着（§6.19），等它退场再动手
+  await page.waitForFunction(() => document.querySelector('#boot')?.hidden === true, { timeout: 60000 });
   await new Promise((r) => setTimeout(r, 1200));
   await fill(page, 'moon');
   await page.screenshot({ path: path.join(outDir, 'maker-390.png'), fullPage: true });

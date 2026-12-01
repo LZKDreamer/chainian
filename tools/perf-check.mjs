@@ -37,6 +37,8 @@ await page.goto(url, { waitUntil: 'domcontentloaded' });
 console.log('DOMContentLoaded  ' + (Date.now() - t0) + 'ms');
 await page.waitForFunction(() => document.querySelector('#previewLoading')?.hidden === true, { timeout: 120000 });
 console.log('预览首帧就绪    ' + (Date.now() - t0) + 'ms');
+await page.waitForFunction(() => document.querySelector('#boot')?.hidden === true, { timeout: 60000 });
+console.log('启动页退场      ' + (Date.now() - t0) + 'ms');
 
 for (const [label, ctx] of [['主文档', page], ['预览 iframe', page.frames().find((f) => f !== page.mainFrame())]]) {
   const list = await ctx.evaluate(() => {

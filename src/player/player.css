@@ -78,6 +78,10 @@ body.stage-card .gc{opacity:1;pointer-events:auto}
    按视口高度放大，同时留出「致 X」和提示语的位置 */
 body.is-embed .env{width:min(66vw,50vh,400px)}
 body.is-embed .veil__to{font-size:clamp(20px,3.4vh,30px)}
+/* 预览里不写操作提示、也不摆声音开关：编辑的人知道底下那颗「打开」是干什么的；
+   声音在「音乐」面板里管，卡面上多两个浮着的件只是噪音 */
+body.is-embed .gc-hint{display:none}
+body.is-embed .sound{display:none}
 /* 生成器分享页那条窄预览（body.is-compact）：只有卡片，别的都收起来，别挡着也别占高度 */
 body.is-compact .gc-dock,body.is-compact .gc-hint,body.is-compact .sound{display:none!important}
 /* 预览里（body.is-embed）关掉毛玻璃：它要逐帧把底下的 WebGL 画布读回来做一次高斯，

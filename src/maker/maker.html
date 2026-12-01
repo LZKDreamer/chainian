@@ -7,7 +7,34 @@
 <title>拆念 · 电子贺卡生成器</title>
 <style>/*@@STYLE@@*/</style>
 </head>
-<body>
+<body class="is-booting">
+
+<!-- 启动页：预览没就绪之前挡在这儿，别让人看见半成品界面。文案别写「加载中」——
+     这里等的是机器，写给人的话就该说人话。失败也在这儿收口（.is-failed）。 -->
+<div class="boot" id="boot" role="status" aria-live="polite">
+  <div class="boot__stage">
+    <div class="boot__env" aria-hidden="true">
+      <span class="boot__shadow"></span>
+      <span class="boot__body"></span>
+      <svg class="boot__crease" viewBox="0 0 100 132" preserveAspectRatio="none">
+        <path d="M0 0 L50 56" />
+        <path d="M100 0 L50 56" />
+        <path d="M0 132 L50 74" />
+        <path d="M100 132 L50 74" />
+      </svg>
+      <span class="boot__flap"></span>
+      <span class="boot__seal"><b>启</b></span>
+    </div>
+    <h1 class="boot__title">拆念</h1>
+    <p class="boot__line">把心意折好，马上就好</p>
+    <p class="boot__dots" aria-hidden="true"><i></i><i></i><i></i></p>
+    <div class="boot__fail" id="bootFail" hidden>
+      <p class="boot__fail-title">这封信没点亮</p>
+      <p class="boot__fail-line">信号好像走神了，再点一次试试。</p>
+      <button class="boot__retry" id="bootRetry" type="button">再试一次</button>
+    </div>
+  </div>
+</div>
 
 <header class="top">
   <div class="brand"><span>拆念</span><em>电子贺卡</em></div>
@@ -45,7 +72,7 @@
           <span class="live-preview__eyebrow">拆念 · 电子贺卡</span>
           <div class="live-preview__title-row">
             <h1 id="previewTitle">封面预览</h1>
-            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status">正在准备</span></span>
+            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status"></span></span>
           </div>
         </div>
         <div class="live-preview__actions">
@@ -58,9 +85,10 @@
       <div class="live-preview__scene" id="previewScene">
         <div class="live-preview__device" id="previewDevice">
           <iframe id="cardPreviewFrame" title="互动生日贺卡，可点击火漆开启并翻动卡片" allow="autoplay"></iframe>
+          <!-- 只在「重播开场」这类用户主动重载时露面；首屏由启动页挡着，看不到它 -->
           <div class="live-preview__loading" id="previewLoading" role="status">
-            <span class="live-preview__spinner" aria-hidden="true"></span>
-            <span>正在点亮这封信</span>
+            <span class="live-preview__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="live-preview__loading-text" id="previewLoadingText">正在重新装封</span>
           </div>
           <div class="live-preview__error" id="previewError" hidden>
             <span aria-hidden="true">✦</span>

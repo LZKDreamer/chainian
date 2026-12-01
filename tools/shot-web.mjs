@@ -52,6 +52,7 @@ page.on('response', (r) => {
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await page.goto(base + '/maker.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.querySelector('#previewLoading')?.hidden === true, { timeout: 60000 });
+await page.waitForFunction(() => document.querySelector('#boot')?.hidden === true, { timeout: 60000 });
 await page.screenshot({ path: path.join(outDir, 'web-maker-390.png'), fullPage: true });
 console.log('写到', path.join(outDir, 'web-maker-390.png'));
 

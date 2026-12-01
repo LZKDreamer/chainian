@@ -322,13 +322,46 @@
   // 从界面上抠不出来（预览是 srcdoc，链接在闭包里），所以显式暴露。
   window.__MAKER_TEST = { payload: payload, url: url, card: card };
 
+  // ---------------------------------------------------------------- 启动页
+  // 预览没就绪之前挡住整个制作台：一张纸、一颗蜡、一句人话，比「正在加载」体面。
+  // 最短停 1.1s——电脑上秒开时直接闪过去，反而像闪屏 bug。
+  var boot = $('#boot');
+  var bootFail = $('#bootFail');
+  var bootStart = Date.now();
+  var booted = false;
+
+  function settleBoot() {
+    if (booted) return;
+    booted = true;
+    var wait = Math.max(0, 1100 - (Date.now() - bootStart));
+    setTimeout(function () {
+      boot.classList.add('is-going');
+      document.body.classList.remove('is-booting');
+      setTimeout(function () { boot.hidden = true; }, 560);
+    }, wait);
+  }
+
+  function bootFailed() {
+    if (booted) return;
+    boot.classList.add('is-failed');
+    bootFail.hidden = false;
+  }
+
+  $('#bootRetry').addEventListener('click', function () {
+    boot.classList.remove('is-failed');
+    bootFail.hidden = true;
+    previewController.reload();
+  });
+
   previewController = window.LivePreview.mount({
     frame: $('#cardPreviewFrame'),
     loading: $('#previewLoading'),
     error: $('#previewError'),
     status: $('#previewStatus'),
     getCard: card,
-    getPayload: payload
+    getPayload: payload,
+    onReady: settleBoot,
+    onError: bootFailed
   });
   previewController.setMode('cover');
 

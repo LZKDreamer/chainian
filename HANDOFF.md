@@ -24,6 +24,7 @@
 | 介绍 | 品牌名 2026-12-01 由「纸间」改为「拆念」 |
 | 制作台上线形态 | ✅ 双形态：`dist/site/maker.html`（手机可用）+ `dist/maker.html`（离线单文件） |
 | 手机端预览性能 | ✅ 已优化：制作台首屏 6.2MB→268KB、切封面阻塞 3s+→0.5–1.3s（§6.18） |
+| 首屏启动页 / 封面直出 | ✅ 预览就绪前挡一张启动页；封面 Tab 直接给 3D 卡，拆封仪式收进「重播开场」（§6.19） |
 | 域名 / HTTPS | ✅ 2026-12-01 19:40 实测：CNAME → `bad58ce84d7b8143.vercel-dns-017.com`，首页 / maker / engine / 字体全部 200，证书正常 |
 | 线上版本 | 🟡 线上还是 18:46 那次部署，本轮改动只在本地 `dist/site`，重新部署后才会生效（§10.7） |
 | 照片模式 | ⛔ 未做，且**纯前端做不了**（见 §5） |
@@ -443,6 +444,28 @@ cd vendor/renderer && npm install && \
 
 ---
 
+### 6.19 首屏别让人看半成品：一张启动页 + 封面直出（2026-12-01）
+
+**症状**：打开制作台，预览框里先是一个转圈加「正在点亮这封信」，等两三秒才露出火漆信封，下面还挂着「轻触火漆，拆开这封信」——在手机上这几秒是纯白等，进了封面 Tab 看到的又是一封信而不是要编辑的那张卡。
+
+**改法**（参考同类产品的启动页：居中图形 + 品牌名 + 一句文案 + 三个点）：
+
+- **启动页**（`src/maker/maker.html` 的 `#boot` + `maker.css` 的 `.boot-*`）：纸色背景 + 一只手封好的信封（封口折线、蜡封「启」在呼吸）+ 「拆念」+「把心意折好，马上就好」+ 三点。动效只用 `transform/opacity`——它和预览里的 WebGL 抢同一块 GPU，别在这里用 `filter: blur` 或大面积 `box-shadow` 动画。
+- **挡在门口**：`body.is-booting`（`overflow:hidden`）由 `maker.js` 的 `settleBoot()` 在预览 ready 后解掉；**最短停 1.1s**，否则桌面秒开时会一闪而过，像闪屏 bug。
+- **失败也留在启动页**：`bootFailed()` 把 `.boot.is-failed` 打开——隐藏「马上就好」那句（两句话叠着很敷衍）、信封压暗、给一句「这封信没点亮 / 信号好像走神了」和「再试一次」。别把用户扔进一个空工作台。
+- **封面直出**：`player.js` 收到 `embed` 且没带 `ritual` 时走 `direct` 分支，直接 `reveal()`——不演火漆、不写提示。CSS 里 `body.is-embed .gc-hint{display:none}`、`.sound{display:none}` 把卡面上的浮件一起收掉。
+- **仪式降级成可选**：`preview.js` 的 `reload({ritual:true})` 才带 `ritual=1`（线上）或 `__EMBED_RITUAL`（srcdoc），这条路会完整演一遍拆封。入口两个：右上角「重播开场」、工艺面板里的「播放真实拆信效果」。
+- **预览里的比例**：没有信封和提示之后卡片可以占大些——`window.__GC_PERF.cardScale`（1.12）+ `page.lift`（0.12）只在内嵌预览生效，扫码打开的仍是原样。
+
+**别做的事**：
+
+1. 别把启动页做成假进度条。这里等的是引擎和字体，进度无从得知，编一个百分比只会被拆穿。
+2. 文案别写「加载中 / 正在加载 / Loading」。等的是机器，写给人的话要说人话。
+3. 别在启动页上用 `blur` / 大面积阴影动画——启动页正好压在最需要 CPU 的那两秒上。
+4. `direct` 只在预览里开：收件人那条链接必须保留火漆开场（那是产品最有记忆点的动作，也是它唯一的"加载仪式"）。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
@@ -590,7 +613,7 @@ node build/build.mjs
 | 生产部署 | `READY`（Deployment ID: `dpl_8SBSTbs8foVnEMEsXghy3njWRgFq`） |
 | Vercel 地址 | `https://chainian-3mlk7ztlr-liaozkdev-s-projects.vercel.app/`；生产别名 `https://chainian.vercel.app/`（仅后台排查用） |
 | 自定义域名 | `chainian.zaymino.com` 已添加到项目；Vercel 返回 `verified: true` |
-| DNS / HTTPS | ✅ 已生效（2026-12-01 19:40 实测）。`chainian.zaymino.com` → `bad58ce84d7b8143.vercel-dns-017.com` → 64.29.17.65 / 216.198.79.65；`/`、`/maker.html`、`/engine.js`、`/assets/fonts/hand-l1.woff2` 均 200 |
+| DNS / HTTPS | ✅ 已生效（2026-12-01 19:40 实测）。`chainian.zaymino.com` → `bad58ce84d7b8143.vercel-dns-017.com` → 64.29.17.65 / 216.198.79.65；`/`、`/maker.html`、`/engine.js`、`/assets/fonts/hand-01.woff2` 均 200 |
 
 本次将 `dist/site` 的 23 个文件直接上传到 Vercel，生产部署已创建。项目是静态站点，无构建命令；以后重新部署时，在 `dist/site` 使用 Vercel CLI 并选择已有项目 `chainian`。
 
@@ -613,7 +636,7 @@ node build/build.mjs
 curl -sI https://chainian.zaymino.com/ | head -3
 # 2) 引擎、字体、制作台都在
 curl -s -o /dev/null -w "%{http_code} " https://chainian.zaymino.com/engine.js
-curl -s -o /dev/null -w "%{http_code} " https://chainian.zaymino.com/assets/fonts/hand-l1.woff2
+curl -s -o /dev/null -w "%{http_code} " https://chainian.zaymino.com/assets/fonts/hand-01.woff2
 curl -s -o /dev/null -w "%{http_code}\n" https://chainian.zaymino.com/maker.html
 ```
 
@@ -634,7 +657,7 @@ node tools/read-poster.mjs 贺卡分享图-xxx.png   # 打印二维码指向的�
 
 1. **`vercel.app` 的地址不能对外发。** 大陆打不开。只认 `chainian.zaymino.com`。
 2. **域名写死在产物里。** `dist/site/maker.html` 和 `dist/maker.html` 都带底座地址，换域名必须重新构建，并把新 maker 重新发给已经发过的人。域名先定死。
-3. **缓存规则别乱改。** 文件名不带哈希（`engine.js`、`hand-l1.woff2`），给一年 immutable 的话改一次引擎老访客要等一年。`vercel.json` 现在只写了两条具体规则（`/assets/(.*)` 30 天、`/engine.js` 7 天），**故意没有兜底那条 `/(.*)`**——Vercel 的同名响应头是后面覆盖前面，一条 `max-age=0` 兜底会把长缓存全压掉，而它对 HTML 的默认策略本来就是 `max-age=0`。
+3. **缓存规则别乱改。** 文件名不带哈希（`engine.js`、`hand-01.woff2`），给一年 immutable 的话改一次引擎老访客要等一年。`vercel.json` 现在只写了两条具体规则（`/assets/(.*)` 30 天、`/engine.js` 7 天），**故意没有兜底那条 `/(.*)`**——Vercel 的同名响应头是后面覆盖前面，一条 `max-age=0` 兜底会把长缓存全压掉，而它对 HTML 的默认策略本来就是 `max-age=0`。
 4. **`/maker.html` 公开在站上 = 任何人拿到网址都能免费用。** 试水阶段可以，正式收钱前需要加口令或改成只做代做款。见 `docs/分享方案.md`。
 5. **微信里可能出现「中间页」而不是直接进页面**（未备案域名常见）。不影响功能，但会掉一部分人。真机测的时候留意是不是点了「继续访问」才进去。
 6. **Vercel 没有 git 集成时就是个快照。** 重新部署要再跑一次 `vercel --prod`，别指望改了本地文件线上会变。
