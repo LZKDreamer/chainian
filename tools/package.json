@@ -1,0 +1,16 @@
+{
+  "name": "zhijian-tools",
+  "private": true,
+  "type": "module",
+  "description": "开发期验收脚本：给播放器/卡片截图、自检二维码。不属于产物，不参与部署。",
+  "scripts": {
+    "player": "node shot-player.mjs",
+    "card": "node shot-card.mjs",
+    "qr": "node qr-check.mjs"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "puppeteer-core": "^23.0.0",
+    "sharp": "^0.34.0"
+  }
+}

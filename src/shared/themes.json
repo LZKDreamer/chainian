@@ -1,0 +1,494 @@
+[
+  {
+    "id": "christmas",
+    "name": "雪夜金灯",
+    "tag": "圣诞 / 冬日",
+    "art": "christmas.webp",
+    "paper": "cream",
+    "finish": "paint",
+    "foil": {
+      "colour": "gold",
+      "on": "colour",
+      "pick": [
+        214,
+        170,
+        92
+      ],
+      "amount": 0.32
+    },
+    "fx": "sk",
+    "seal": "启",
+    "sample": "圣诞快乐。\n愿你这个冬天\n有人添衣，有灯等你。",
+    "from": "一直惦记你的人",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            583,
+            855,
+            229,
+            364
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.45
+          ],
+          "width": 0.42
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            583,
+            855,
+            229,
+            364
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.2
+        }
+      ]
+    }
+  },
+  {
+    "id": "birthday",
+    "name": "奶油生日",
+    "tag": "生日 / 日常",
+    "art": "birthday.webp",
+    "paper": "blush",
+    "finish": "paint",
+    "foil": {
+      "colour": "rose",
+      "on": "colour",
+      "pick": [
+        226,
+        178,
+        150
+      ],
+      "amount": 0.26
+    },
+    "fx": "h",
+    "seal": "寿",
+    "sample": "生日快乐！\n愿你今年所有的期待\n都慢慢开花。",
+    "from": "永远支持你的",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            59,
+            279,
+            203,
+            330
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.45
+          ],
+          "width": 0.42
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            59,
+            279,
+            203,
+            330
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.2
+        }
+      ]
+    }
+  },
+  {
+    "id": "newyear",
+    "name": "朱红灯笼",
+    "tag": "新年 / 春节",
+    "art": "newyear.webp",
+    "paper": "cream",
+    "finish": "paint",
+    "foil": {
+      "colour": "gold",
+      "on": "colour",
+      "pick": [
+        214,
+        170,
+        92
+      ],
+      "amount": 0.18
+    },
+    "fx": "f",
+    "seal": "福",
+    "sample": "新年好。\n愿新岁清吉，\n万事都有回响。",
+    "from": "给你拜年的人",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            152,
+            279,
+            262,
+            423
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.45
+          ],
+          "width": 0.44
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            152,
+            279,
+            262,
+            423
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.21
+        }
+      ]
+    }
+  },
+  {
+    "id": "rose",
+    "name": "干枯玫瑰",
+    "tag": "情人节 / 告白",
+    "art": "rose.webp",
+    "paper": "cream",
+    "finish": "foil",
+    "foil": {
+      "colour": "gold",
+      "on": "details",
+      "amount": 0.09
+    },
+    "fx": "h",
+    "seal": "囍",
+    "sample": "遇见你之后，\n日子才开始有颜色。",
+    "from": "你的",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            421,
+            489,
+            166,
+            166
+          ],
+          "use": "edge",
+          "largest": false,
+          "cutRange": [
+            10,
+            46
+          ],
+          "clip": {
+            "shape": "ellipse",
+            "at": [
+              0.5,
+              0.5
+            ],
+            "radius": [
+              0.47,
+              0.47
+            ]
+          },
+          "at": [
+            0.5,
+            0.45
+          ],
+          "width": 0.38
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            421,
+            489,
+            166,
+            166
+          ],
+          "use": "edge",
+          "largest": false,
+          "cutRange": [
+            10,
+            46
+          ],
+          "clip": {
+            "shape": "ellipse",
+            "at": [
+              0.5,
+              0.5
+            ],
+            "radius": [
+              0.47,
+              0.47
+            ]
+          },
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.19
+        }
+      ]
+    }
+  },
+  {
+    "id": "garden",
+    "name": "野花花园",
+    "tag": "感谢 / 母亲节 / 毕业",
+    "art": "garden.webp",
+    "paper": "white",
+    "finish": "paint",
+    "foil": {
+      "colour": "gold",
+      "on": "colour",
+      "pick": [
+        214,
+        170,
+        92
+      ],
+      "amount": 0.3
+    },
+    "fx": "f",
+    "seal": "谢",
+    "sample": "谢谢你把很多辛苦\n藏在了我看不见的地方。",
+    "from": "你的孩子",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            590,
+            468,
+            126,
+            125
+          ],
+          "use": "edge",
+          "largest": true,
+          "cutRange": [
+            5,
+            36
+          ],
+          "clip": {
+            "shape": "ellipse",
+            "at": [
+              0.5,
+              0.5
+            ],
+            "radius": [
+              0.48,
+              0.48
+            ]
+          },
+          "at": [
+            0.5,
+            0.45
+          ],
+          "width": 0.42
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            590,
+            468,
+            126,
+            125
+          ],
+          "use": "edge",
+          "largest": true,
+          "cutRange": [
+            5,
+            36
+          ],
+          "clip": {
+            "shape": "ellipse",
+            "at": [
+              0.5,
+              0.5
+            ],
+            "radius": [
+              0.48,
+              0.48
+            ]
+          },
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.21
+        }
+      ]
+    }
+  },
+  {
+    "id": "moon",
+    "name": "月夜远山",
+    "tag": "中秋 / 思念 / 异地",
+    "art": "moon.webp",
+    "paper": "midnight",
+    "finish": "paint",
+    "foil": {
+      "colour": "gold",
+      "on": "colour",
+      "pick": [
+        214,
+        170,
+        92
+      ],
+      "amount": 0.35
+    },
+    "fx": "tf",
+    "seal": "念",
+    "sample": "月亮很圆。\n可惜你不在旁边。",
+    "from": "想你的人",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            296,
+            296,
+            355,
+            356
+          ],
+          "use": "edge",
+          "largest": false,
+          "cutRange": [
+            48,
+            102
+          ],
+          "clip": {
+            "shape": "ellipse",
+            "at": [
+              0.5,
+              0.5
+            ],
+            "radius": [
+              0.43,
+              0.43
+            ]
+          },
+          "at": [
+            0.5,
+            0.43
+          ],
+          "width": 0.46
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            296,
+            296,
+            355,
+            356
+          ],
+          "use": "edge",
+          "largest": false,
+          "cutRange": [
+            48,
+            102
+          ],
+          "clip": {
+            "shape": "ellipse",
+            "at": [
+              0.5,
+              0.5
+            ],
+            "radius": [
+              0.43,
+              0.43
+            ]
+          },
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.22
+        }
+      ]
+    }
+  },
+  {
+    "id": "gold",
+    "name": "金线橄榄",
+    "tag": "通用 / 客户 / 商务",
+    "art": "gold.webp",
+    "paper": "white",
+    "finish": "foil",
+    "foil": {
+      "colour": "gold",
+      "on": "details",
+      "amount": 0.48,
+      "area": [
+        217,
+        259,
+        480,
+        480
+      ]
+    },
+    "fx": "k",
+    "seal": "敬",
+    "sample": "感谢这一年的信任。\n新的一年，请多指教。",
+    "from": "某某 敬上",
+    "inside": {
+      "left": [
+        {
+          "from": [
+            237,
+            246,
+            440,
+            728
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.43
+          ],
+          "width": 0.38
+        }
+      ],
+      "insert": [
+        {
+          "from": [
+            237,
+            246,
+            440,
+            728
+          ],
+          "use": "edge",
+          "largest": true,
+          "at": [
+            0.5,
+            0.86
+          ],
+          "width": 0.2
+        }
+      ]
+    }
+  }
+]

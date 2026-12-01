@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f7f1e4'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%238f2f24'/%3E%3C/svg%3E">
+<title>拆念 · 电子贺卡生成器</title>
+<style>/*@@STYLE@@*/</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span>拆念</span><em>电子贺卡</em></div>
+  <nav class="progress" aria-label="制作进度">
+    <button class="progress__step is-current" id="stageEdit" type="button" aria-current="step">做卡</button>
+    <span class="progress__arrow" aria-hidden="true">›</span>
+    <button class="progress__step" id="stagePack" type="button">分享</button>
+  </nav>
+      <button class="next" id="nextStep" type="button">去分享 <span aria-hidden="true">›</span></button>
+</header>
+
+<main class="studio" id="studio">
+  <nav class="tool-rail" aria-label="贺卡编辑工具" role="tablist">
+    <button class="tool is-active" type="button" role="tab" aria-selected="true" data-tool="cover">
+      <span class="tool__icon" data-icon="layout-grid" aria-hidden="true"></span><span>封面</span>
+    </button>
+    <button class="tool" type="button" role="tab" aria-selected="false" data-tool="paper">
+      <span class="tool__icon" data-icon="file-text" aria-hidden="true"></span><span>纸张</span>
+    </button>
+    <button class="tool" type="button" role="tab" aria-selected="false" data-tool="finish">
+      <span class="tool__icon" data-icon="sparkles" aria-hidden="true"></span><span>工艺</span>
+    </button>
+    <button class="tool" type="button" role="tab" aria-selected="false" data-tool="text">
+      <span class="tool__icon" data-icon="typography" aria-hidden="true"></span><span>文字</span>
+    </button>
+    <button class="tool" type="button" role="tab" aria-selected="false" data-tool="music">
+      <span class="tool__icon" data-icon="music" aria-hidden="true"></span><span>音乐</span>
+    </button>
+  </nav>
+
+  <section class="workspace" aria-label="互动贺卡预览">
+    <div class="live-preview" id="livePreview">
+      <header class="live-preview__toolbar">
+        <div class="live-preview__identity">
+          <span class="live-preview__eyebrow">拆念 · 电子贺卡</span>
+          <div class="live-preview__title-row">
+            <h1 id="previewTitle">封面预览</h1>
+            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status">正在准备</span></span>
+          </div>
+        </div>
+        <div class="live-preview__actions">
+          <button class="live-preview__replay" id="replayPreview" type="button" aria-label="重新播放拆信开场">
+            <span aria-hidden="true">↻</span><span>重播开场</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="live-preview__scene" id="previewScene">
+        <div class="live-preview__device" id="previewDevice">
+          <iframe id="cardPreviewFrame" title="互动生日贺卡，可点击火漆开启并翻动卡片" allow="autoplay"></iframe>
+          <div class="live-preview__loading" id="previewLoading" role="status">
+            <span class="live-preview__spinner" aria-hidden="true"></span>
+            <span>正在点亮这封信</span>
+          </div>
+          <div class="live-preview__error" id="previewError" hidden>
+            <span aria-hidden="true">✦</span>
+            <strong>预览暂时没有载入</strong>
+            <span>重播一次，重新准备贺卡场景。</span>
+            <button type="button" id="retryPreview">重新载入</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="inspector" id="inspector" aria-label="编辑设置">
+    <header class="inspector__head" id="panelHead">
+      <h1 id="panelTitle">封面</h1>
+      <p id="panelHint">挑选一张画面，卡片内容会保留。</p>
+    </header>
+
+    <div class="inspector__body">
+      <section class="settings-panel is-active" id="panel-cover" data-panel="cover" role="tabpanel">
+        <div class="field">
+          <div class="label"><span>选择封面</span><i id="themeTag"></i></div>
+          <div class="themes" id="themes"></div>
+        </div>
+      </section>
+
+      <section class="settings-panel" id="panel-paper" data-panel="paper" role="tabpanel" hidden>
+        <div class="field">
+          <div class="label"><span>内页纸张</span><i>浅色会印到内页，深色只作卡纸</i></div>
+          <div class="paper-options" id="papers"></div>
+        </div>
+      </section>
+
+      <section class="settings-panel" id="panel-finish" data-panel="finish" role="tabpanel" hidden>
+        <div class="field">
+          <div class="label"><span>烫金颜色</span><i>点选一种颜色</i></div>
+          <div class="swatches" id="foils"></div>
+        </div>
+        <div class="field">
+          <div class="label"><span>画面氛围</span><i>可以多选</i></div>
+          <div class="row" id="fx"></div>
+        </div>
+        <div class="field">
+          <div class="label"><span>火漆印上的字</span><i>1–2 个字</i></div>
+          <div class="seal-field">
+            <input type="text" id="seal" maxlength="2" placeholder="启" autocomplete="off">
+          </div>
+          <div class="seal-demo">
+            <div class="seal-demo__scene" role="img" aria-label="红色火漆封住信封的效果预览">
+              <div class="seal-demo__envelope">
+                <svg class="seal-demo__folds" viewBox="0 0 112 78" aria-hidden="true">
+                  <path d="M1 1 56 43 111 1M1 77 42 43M111 77 70 43" />
+                </svg>
+                <span class="seal-demo__stamp"><span id="sealPreview" aria-live="polite">启</span></span>
+              </div>
+            </div>
+            <div class="seal-demo__copy">
+              <strong>信封封口的火漆蜡印</strong>
+              <p>收卡人轻触印章后，蜡封会裂开并展开贺卡。</p>
+              <button class="seal-demo__replay" id="sealReplay" type="button">播放真实拆信效果 <span aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-panel" id="panel-text" data-panel="text" role="tabpanel" hidden>
+        <div class="field">
+          <div class="label"><span>写给谁</span><i>印在内页，也显示在信封上</i></div>
+          <input type="text" id="to" maxlength="10" placeholder="小满" autocomplete="off">
+        </div>
+        <div class="field">
+          <div class="label"><span>想说的话</span><i><a href="#" id="sampleLink">用一句模板</a></i></div>
+          <textarea id="msg" maxlength="220" placeholder="换行就会换行，最多 5 行左右最好看&#10;愿你今年所有的期待都慢慢开花。"></textarea>
+          <div class="hint"><b id="count">0</b> 字 · 建议 80 字以内，二维码会更好扫</div>
+        </div>
+        <div class="field">
+          <div class="label"><span>落款</span><i>写在祝福正文下方</i></div>
+          <input type="text" id="from" maxlength="16" placeholder="阿哲" autocomplete="off">
+        </div>
+      </section>
+
+      <section class="settings-panel" id="panel-music" data-panel="music" role="tabpanel" hidden>
+        <div class="field">
+          <div class="label"><span>打开信时播放音乐盒</span></div>
+          <button class="music-toggle" id="music" type="button" aria-pressed="true">
+            <span class="music-toggle__icon" data-icon="music" aria-hidden="true"></span>
+            <span class="music-toggle__copy"><b>背景音乐</b><small>轻柔的音乐盒，由浏览器即时演奏</small></span>
+            <span class="switch" aria-hidden="true"></span>
+          </button>
+          <p class="hint">收件人轻触火漆后开始播放，也可以在播放器里静音。</p>
+          <div class="label music-track-label"><span>选择旋律</span><i>原创音乐盒曲目</i></div>
+          <div class="music-tracks" role="group" aria-label="选择背景音乐">
+            <button type="button" class="music-track" data-music-track="musicbox" aria-pressed="true"><span>✧</span><b>奶油八音盒</b><small>轻柔 · 温暖</small></button>
+            <button type="button" class="music-track" data-music-track="starlight" aria-pressed="false"><span>☾</span><b>月光摇篮曲</b><small>舒缓 · 静谧</small></button>
+            <button type="button" class="music-track" data-music-track="celebrate" aria-pressed="false"><span>♫</span><b>生日小圆舞</b><small>明亮 · 轻快</small></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-panel package-panel" id="panel-package" data-panel="package" role="tabpanel" hidden>
+        <div class="package-intro">
+          <span class="eyebrow">把这份心意送出去</span>
+          <h2>你的贺卡做好啦</h2>
+          <p>把这张图发给对方，长按图里的二维码就能打开贺卡。</p>
+        </div>
+        <div class="deliver__head">
+          <h3>贺卡分享图</h3>
+          <span class="density" id="density">填写祝福后预览</span>
+        </div>
+        <div class="poster-card">
+          <div class="poster-frame">
+            <canvas class="poster-preview" id="posterPreview" width="1080" height="1440" aria-label="贺卡分享图，附有打开贺卡的二维码" hidden></canvas>
+            <div class="poster-placeholder" id="posterPlaceholder">
+              <strong id="posterPlaceholderTitle">写好收件人和祝福，就能预览分享图</strong>
+              <span id="posterPlaceholderHint">图里会附上打开贺卡的二维码</span>
+            </div>
+          </div>
+          <div class="poster-caption">
+            <strong><span aria-hidden="true">✓</span> 图片里有打开贺卡的二维码</strong>
+            <p>把图片发给对方后，长按二维码就能打开这份祝福。</p>
+          </div>
+        </div>
+        <div class="poster-actions">
+      <button class="btn btn--main" id="dlposter" type="button">分享贺卡图片</button>
+          <button class="btn" id="copy" type="button">复制贺卡链接</button>
+        </div>
+        <p class="foot">这份祝福会跟着分享链接一起送出，网站不会另外保存。发给对方前，先自己打开确认一下。</p>
+      </section>
+    </div>
+  </aside>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>/*@@DATA@@*/</script>
+<script>/*@@SHARED@@*/</script>
+<script>/*@@PREVIEW@@*/</script>
+<script>/*@@MAKER@@*/</script>
+</body>
+</html>

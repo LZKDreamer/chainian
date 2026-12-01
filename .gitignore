@@ -1,0 +1,24 @@
+# 依赖
+node_modules/
+
+# 构建产物（`node build/build.mjs` 重新生成）
+dist/
+*.zip
+
+# 工具脚本的中间产物：截图、调色试片、二维码检查
+tools/out/
+tools/out-*/
+tools/tmp/
+
+# 生成素材的中间件（提示词在 assets/art-src/manifest.json，成图在 assets/art/）
+assets/art-src/_rejected/
+output/
+*.log
+
+# 本地 agent 状态（不是项目内容）
+.workbuddy/
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+desktop.ini

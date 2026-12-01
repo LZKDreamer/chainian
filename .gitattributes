@@ -1,0 +1,12 @@
+# 统一换行，避免 Windows 检出后整片 diff
+* text=auto eol=lf
+
+# 二进制，别让 git 猜
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.mp4 binary
+*.woff2 binary
+*.zip binary
