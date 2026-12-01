@@ -47,7 +47,8 @@ for (const [name, viewport] of [
   await new Promise((r) => setTimeout(r, 1200));
   await fill(page, 'christmas');
   await page.click('#stagePack');
-  await new Promise((r) => setTimeout(r, 1200));
+  // 软件渲染只有 5fps 左右，分享态这条预览要「换 size + 亮卡 + 重排」，1.2s 常常还没出第一帧
+  await new Promise((r) => setTimeout(r, 4000));
   await page.screenshot({ path: path.join(outDir, name + '.png'), fullPage: true });
   console.log('写到', path.join(outDir, name + '.png'));
   await page.close();

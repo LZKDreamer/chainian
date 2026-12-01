@@ -172,6 +172,9 @@ export function createStage(
   },
 ) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // what the page tells the stage it can afford (see page.js): an embedded preview asks for a
+  // lower device-pixel cap and less multisampling. Absent, full quality.
+  const perf = window.__GC_PERF || {};
   const swayAmount = reduced ? 0.35 : 1;
   let still = false; // record mode can hold the card and its lamp still, to see what moves on it
   const hold = { front: holdFront * (reduced ? 1.6 : 1), open: holdOpen * (reduced ? 1.6 : 1) };
@@ -188,7 +191,7 @@ export function createStage(
     onFail();
     return { go() {}, goTo() {}, setOpen() {}, toggleOpen() {}, turnTo() {}, replace() {}, dispose() {} };
   }
-  renderer.setPixelRatio(record ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(record ? 1 : Math.min(window.devicePixelRatio || 1, perf.dprCap ?? 2));
   // no tone mapping: the backdrop stays a warm paper white and the prints keep their exact colours
   renderer.setClearColor(0xfaf6ee, 1);
   renderer.toneMapping = THREE.NoToneMapping;
@@ -198,10 +201,15 @@ export function createStage(
   camera.position.set(0, 0, EYE);
 
   // multisampled, for clean edges on the stock
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples: perf.samples ?? 4,
+  });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM, 0.3, 1.3);
+  // 试过在预览里关掉辉光：4 倍降速下没有可测量的收益（辉光是 GPU 的活，CPU 降速吃不到），
+  // 所以留着——预览要看起来和真卡一样。
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grain = new ShaderPass(GRAIN);
@@ -545,10 +553,15 @@ export function createStage(
     own.push(...Object.values(tex).flat(), ...new Set([...coverMats, ...backMats, ...insertMats]));
     if (topper) own.push(topper.material, pieces.tex);
     return {
-      dispose() {
+      // keepMaterials：只拆贴图和几何，材质本身留给 retire() 当"程序锚"，见下面的说明
+      dispose(keepMaterials = false) {
         scene.remove(root);
-        for (const d of own) d.dispose();
+        for (const d of own) {
+          if (keepMaterials && d.isMaterial) continue;
+          d.dispose();
+        }
       },
+      materials: own.filter((o) => o.isMaterial),
       def,
       root,
       spine,
@@ -1066,12 +1079,47 @@ export function createStage(
   let raf = 0;
   let last = 0;
   let disposed = false;
+  let resting = false; // the canvas is off screen or the tab is hidden: no point drawing
   const tick = (now) => {
+    if (resting || disposed) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(tick);
     const dt = last ? Math.min((now - last) / 1000, 1 / 20) : 1 / 60;
     last = now;
     frame(dt);
   };
+
+  // 生成器里预览 iframe 会跟着页面滚走（手机上是常态），标签页也会切走。看不见的时候把
+  // rAF 停掉，别让一台手机同时留着两处 WebGL 场景在烧 GPU；回来时重新对一次时钟。
+  const rest = () => {
+    if (resting) return;
+    resting = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    last = 0;
+  };
+  const wake = () => {
+    if (!resting || disposed) return;
+    resting = false;
+    last = 0;
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+  let onScreen = true;
+  // 留 200px 余量：只差一点点滚出视口时不急停，免得用户往回滚的那一下看见空白画布
+  const seen = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((entries) => {
+        onScreen = entries[entries.length - 1].isIntersecting;
+        if (onScreen && !document.hidden) wake();
+        else rest();
+      }, { rootMargin: '200px' })
+    : null;
+  seen?.observe(canvas);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) rest();
+    else if (onScreen) wake();
+  });
 
   const observer = new ResizeObserver(() => items.length && layout());
   observer.observe(canvas);
@@ -1081,9 +1129,47 @@ export function createStage(
   // waits for it.
   const asked = new Map();
   const waiting = new Map();
-  function replace(i, def) {
+
+  // 着色器程序挂在材质上：three.js 在最后一个引用它的材质 dispose 时，把程序也从缓存里扔掉。
+  // 换封面会把旧卡片的材质全 dispose，于是每换到一种新的「工艺 + 动效」组合，同样的几个
+  // 程序又得从头编译一遍（手机上每次几百毫秒，就是切封面那一顿）。
+  // 这里给旧材质留一个有限队列当"程序锚"：贴图和几何照常释放，材质不断开、队列满了再 dispose。
+  const pinned = [];
+  const PIN_LIMIT = 48;
+  function retire(old) {
+    const keep = old.materials || [];
+    old.dispose(true);
+    for (const m of keep) {
+      // 材质留着只是为了把程序挂在缓存里，不该再拖着画布（一张正面画布几 MB）。断开引用。
+      for (const u of Object.values(m.uniforms || {})) {
+        if (u && u.value && u.value.isTexture) u.value = null;
+      }
+    }
+    pinned.push(...keep);
+    while (pinned.length > PIN_LIMIT) pinned.shift().dispose();
+  }
+  // 上一个外观的卡片留着不拆（贴图和程序都还在），切回来时直接换回来：
+  // 生成器里最常见的动作就是在两个封面之间来回看，这样第二次起是零成本。
+  // 只留一张，多留一张手机就要多背一张正面画布和它的贴图。
+  const spare = { key: null, item: null };
+  let shownKey = null;
+
+  function replace(i, def, key) {
     if (!items[i]) {
-      waiting.set(i, def);
+      waiting.set(i, { def, key });
+      return;
+    }
+    if (key && spare.key === key) {
+      const old = items[i];
+      const back = spare.item;
+      spare.key = shownKey;
+      spare.item = old;
+      scene.remove(old.root);
+      scene.add(back.root);
+      Object.assign(back, { th: old.th, lay: old.lay, seed: old.seed });
+      items[i] = back;
+      shownKey = key;
+      layout();
       return;
     }
     const ticket = (asked.get(i) || 0) + 1;
@@ -1099,9 +1185,18 @@ export function createStage(
         const old = items[i];
         const item = build(def, i, map, fx, faces, more);
         Object.assign(item, { th: old.th, lay: old.lay, seed: old.seed });
-        old.dispose();
         items[i] = item;
         layout();
+        // 先建后拆：新材质创建时旧材质还活着，程序缓存命中、不用重编译。
+        // 旧卡片本身留给 spare（切回来时零成本），备位里原来那张再交给 retire() 真拆。
+        // 注意 spare.key 记的是**留下的这张**的外观签名，不是新来的这张——记错会让"切回去"
+        // 命中一张不属于该外观的卡。
+        const gone = spare.item;
+        scene.remove(old.root);
+        spare.key = shownKey;
+        spare.item = old;
+        shownKey = key || null;
+        if (gone) retire(gone);
       })
       .catch(() => {});
   }
@@ -1111,7 +1206,7 @@ export function createStage(
       if (disposed) return;
       loaded.forEach(([map, fx, faces, more], i) => items.push(build(cards[i], i, map, fx, faces, more)));
       layout();
-      waiting.forEach((def, i) => replace(i, def));
+      waiting.forEach(({ def, key }, i) => replace(i, def, key));
       waiting.clear();
       // the first card comes in the way every other one does
       st.tr = { from: -1, to: 0, start: 0, dur: SHUFFLE, dir: 1 };
@@ -1154,7 +1249,7 @@ export function createStage(
           },
         };
       } else {
-        raf = requestAnimationFrame(tick);
+        if (!resting) raf = requestAnimationFrame(tick);
       }
     })
     .catch(() => !disposed && onFail());
@@ -1166,16 +1261,22 @@ export function createStage(
     toggleOpen: () => setOpen(!st.open, true),
     turnTo,
     replace,
+    // 首屏那张卡是按 URL 里的卡片数据建的，没有外观签名；把它记下来，切走再切回来时
+    // 才能命中 spare，而不是白白重建一次。
+    note: (key) => { shownKey = key || null; },
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
       observer.disconnect();
+      seen?.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('pointerleave', onLeave);
       for (const item of items) item.dispose();
+      spare.item?.dispose();
+      for (const m of pinned) m.dispose();
       for (const d of disposables) d.dispose();
       composer.dispose();
       bloom.dispose();

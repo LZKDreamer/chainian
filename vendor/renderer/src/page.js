@@ -6,7 +6,7 @@
 import { liftOf } from './lift.js';
 import { paintFxOf } from './paint.js';
 import { createStage } from './stage.js';
-import { artOf, coverOf, FOILS, maskOf, PAPERS, pickAt } from './studio.js';
+import { artOf, coverOf, FOILS, maskOf, PAPERS, pickAt, setLong } from './studio.js';
 
 // the hand the letter is written in: Caveat, embedded in the page, then whatever the device has.
 // 'GCHand' is the Chinese hand embedded by this fork (only used for glyphs Caveat lacks), and the
@@ -221,6 +221,11 @@ export async function mount(root, data) {
   const cards = data.cards || [];
   const page = data.page || {};
   const record = new URLSearchParams(location.search).has('record');
+  // how hard the page is allowed to work. The player sets this before the bundle runs: the maker's
+  // preview asks for a smaller front (the card is shown ~350px wide there, so 1280px is waste) and
+  // a lower device-pixel cap. Absent, everything stays at full quality.
+  const perf = window.__GC_PERF || {};
+  setLong(perf.long ?? 1280);
   if (record) root.dataset.record = '';
   const $ = (s) => root.querySelector(s);
   const canvas = $('.gc-canvas');
@@ -388,6 +393,8 @@ export async function mount(root, data) {
     motifs: card.motifs,
     link: card.link,
   });
+  // 首屏这张是现建的，把外观签名登记给舞台，切走再切回同一套外观时能直接换回来
+  stage.note?.(appearanceOf(currentCard));
 
   function signatureFor(card, previous) {
     if (!card.signature) return undefined;
@@ -455,7 +462,7 @@ export async function mount(root, data) {
     currentCard = nextCard;
     defs[0] = nextDef;
     describe();
-    stage.replace(0, nextDef);
+    stage.replace(0, nextDef, appearanceOf(nextCard));
   };
 
   return stage;

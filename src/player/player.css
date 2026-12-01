@@ -80,6 +80,10 @@ body.is-embed .env{width:min(66vw,50vh,400px)}
 body.is-embed .veil__to{font-size:clamp(20px,3.4vh,30px)}
 /* 生成器分享页那条窄预览（body.is-compact）：只有卡片，别的都收起来，别挡着也别占高度 */
 body.is-compact .gc-dock,body.is-compact .gc-hint,body.is-compact .sound{display:none!important}
+/* 预览里（body.is-embed）关掉毛玻璃：它要逐帧把底下的 WebGL 画布读回来做一次高斯，
+   手机上这一层比卡片本身还贵。去掉模糊后用更高的底色不透明度补回可读性 */
+body.is-embed .gc-dock{background:rgba(255,252,246,.9);-webkit-backdrop-filter:none;backdrop-filter:none}
+body.is-embed .sound{background:rgba(255,252,246,.86);-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (max-width:720px){
   .gc-dock{padding:5px;gap:2px;bottom:max(14px,env(safe-area-inset-bottom))}
   .gc-hint{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 64px)}

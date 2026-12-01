@@ -65,13 +65,15 @@ function resolveBase() {
 const BASE = resolveBase();
 
 /* ---------------------------------------------------------------- 字体 */
-function fontCss(urlL1, urlL2) {
-  return [
-    "@font-face{font-family:'GCHand';font-style:normal;font-weight:400;font-display:block;",
-    `src:url(${urlL1}) format('woff2');unicode-range:${fonts.l1.range}}`,
-    "@font-face{font-family:'GCHand';font-style:normal;font-weight:400;font-display:block;",
-    `src:url(${urlL2}) format('woff2');unicode-range:${fonts.l2.range}}`
-  ].join('');
+// 17 条 @font-face，每条一片、各带 unicode-range：浏览器按正文实际用到的字挑着下载。
+// 详见 build/fonts.py 的说明（按字频等分 16 片 + 生僻字 1 片）。
+function fontFaces(urlOf) {
+  const face = (file, range) =>
+    "@font-face{font-family:'GCHand';font-style:normal;font-weight:400;font-display:block;" +
+    `src:url(${urlOf(file)}) format('woff2');unicode-range:${range}}`;
+  const all = fonts.shards.map((s) => face(s.file, s.range));
+  all.push(face(fonts.l2.file, fonts.l2.range));
+  return all.join('');
 }
 
 /* ---------------------------------------------------------------- 播放器 */
@@ -79,11 +81,8 @@ function playerHtml({ mode }) {
   const isSite = mode === 'site';
 
   const css = isSite
-    ? fontCss("'assets/fonts/hand-l1.woff2'", "'assets/fonts/hand-l2.woff2'") + playerCss
-    : fontCss(
-        `data:font/woff2;base64,${b64('assets/fonts/hand-l1.woff2')}`,
-        `data:font/woff2;base64,${b64('assets/fonts/hand-l2.woff2')}`
-      ) + playerCss;
+    ? fontFaces((f) => `'assets/fonts/${f}'`) + playerCss
+    : fontFaces((f) => `data:font/woff2;base64,${b64(`assets/fonts/${f}`)}`) + playerCss;
 
   const art = {};
   const insideArt = {};
@@ -122,6 +121,7 @@ function writeSite() {
   const dir = 'dist/site';
   fs.rmSync(path.join(ROOT, dir), { recursive: true, force: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/art'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, dir, 'assets/art-thumb'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/inside-art'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/fonts'), { recursive: true });
 
@@ -129,10 +129,18 @@ function writeSite() {
   fs.writeFileSync(path.join(ROOT, dir, 'engine.js'), engine);
   for (const t of themes) {
     fs.copyFileSync(path.join(ROOT, 'assets/art', t.art), path.join(ROOT, dir, 'assets/art', t.art));
+    // 制作台的主题缩略图（线上版用外链，不再 base64 内嵌）
+    fs.copyFileSync(
+      path.join(ROOT, 'assets/art-thumb', t.art),
+      path.join(ROOT, dir, 'assets/art-thumb', t.art)
+    );
     const inside = `assets/inside-art/${t.id}-spread.webp`;
     if (exists(inside)) fs.copyFileSync(path.join(ROOT, inside), path.join(ROOT, dir, inside));
   }
-  for (const f of ['hand-l1.woff2', 'hand-l2.woff2']) {
+  // 中文字体全量拷过去：分片后是 17 个文件，别在这里写死文件名。
+  // 只拷 hand-*（caveat-latin 没被 @font-face 引用，别跟着进产物白占 74KB）。
+  for (const f of fs.readdirSync(path.join(ROOT, 'assets/fonts'))) {
+    if (!/^hand-[\w-]+\.woff2$/.test(f)) continue;
     fs.copyFileSync(path.join(ROOT, 'assets/fonts', f), path.join(ROOT, dir, 'assets/fonts', f));
   }
 
@@ -204,15 +212,26 @@ font-family:-apple-system,'PingFang SC',sans-serif;color:#2b2119">
   );
 }
 
-function writeMaker() {
-  const playerSrc = playerHtml({ mode: 'maker' });
-  if (/<\/script/i.test(playerSrc.replace(/<\/script>/g, ''))) {
+/* 制作台有两份产物，同一份界面代码：
+ *   offline —— dist/maker.html，发给买家双击打开的单文件（播放器整份内嵌、图像走 data URI）
+ *   web     —— dist/site/maker.html，站点上那份。不再内嵌播放器，预览 iframe 直接 src 到
+ *              /index.html（同源、能吃缓存），缩略图也换成外链。
+ * 为什么分两份：单文件那一份 6MB，本地读盘无所谓；手机上要先把 6MB 下载下来再解析一遍，
+ * 预览 iframe 还要把内嵌的播放器再解析一遍，首屏七八秒。线上这份拆开后只有一百多 KB。
+ */
+function writeMaker({ mode }) {
+  const web = mode === 'web';
+  const playerSrc = web ? '' : playerHtml({ mode: 'maker' });
+  if (!web && /<\/script/i.test(playerSrc.replace(/<\/script>/g, ''))) {
     throw new Error('player source still contains a closing script tag');
   }
 
   const art = {};
   for (const t of themes) {
-    art[t.id] = `data:image/webp;base64,${b64(`assets/art-preview/${t.art}`)}`;
+    // 主题按钮只有八十来像素宽，用 192px 的缩略图够了，别拿 art-preview 当缩略图（每张 40-80KB）
+    art[t.id] = web
+      ? `assets/art-thumb/${t.art}`
+      : `data:image/webp;base64,${b64(`assets/art-thumb/${t.art}`)}`;
   }
 
   const data =
@@ -220,7 +239,9 @@ function writeMaker() {
     `window.MAKER_ART=${JSON.stringify(art)};\n` +
     `window.MAKER_ICONS=${JSON.stringify(makerIcons)};\n` +
     `window.MAKER_BASE=${JSON.stringify(BASE)};\n` +
-    `window.PLAYER_SRC=${JSON.stringify(playerSrc).replace(/<\//g, '<\\/')};\n`;
+    (web
+      ? `window.MAKER_EMBED_URL=${JSON.stringify('index.html')};\n`
+      : `window.PLAYER_SRC=${JSON.stringify(playerSrc).replace(/<\//g, '<\\/')};\n`);
 
   const html = makerTpl
     .replace('/*@@STYLE@@*/', () => makerCss)
@@ -229,19 +250,19 @@ function writeMaker() {
     .replace('/*@@PREVIEW@@*/', () => previewJs)
     .replace('/*@@MAKER@@*/', () => makerJs);
 
-  fs.writeFileSync(path.join(ROOT, 'dist/maker.html'), html);
+  const out = web ? 'dist/site/maker.html' : 'dist/maker.html';
+  fs.mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, out), html);
+  return html;
 }
 
 writeSite();
-writeMaker();
-
-// 制作台也放一份进站点：买家手机上打不开本地 html 文件，只能给网址。
-// 站点根地址是播放器，/maker.html 是制作台，同一个域名、同源。
-fs.copyFileSync(path.join(ROOT, 'dist/maker.html'), path.join(ROOT, 'dist/site/maker.html'));
+writeMaker({ mode: 'web' });
+writeMaker({ mode: 'offline' });
 
 const kb = (p) => Math.round(fs.statSync(path.join(ROOT, p)).size / 1024) + 'KB';
 console.log('site/index.html  ' + kb('dist/site/index.html'));
 console.log('site/engine.js   ' + kb('dist/site/engine.js'));
-console.log('site/maker.html  ' + kb('dist/site/maker.html'));
-console.log('dist/maker.html  ' + kb('dist/maker.html') + '  （离线单文件备份）');
+console.log('site/maker.html  ' + kb('dist/site/maker.html') + '  （线上：预览外链播放器）');
+console.log('dist/maker.html  ' + kb('dist/maker.html') + '  （离线单文件）');
 console.log('底座地址         ' + BASE);

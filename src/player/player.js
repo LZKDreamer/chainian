@@ -27,6 +27,19 @@
   }
 
   var cardHash = window.__CARD_PAYLOAD_HASH || location.hash || '';
+  // 生成器预览有两种装载方式：离线单文件走 srcdoc（启动变量由 preview.js 注入），
+  // 线上走 iframe src（变量只能走查询串）。两种都读，谁在就认谁。
+  var query = {};
+  location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
+    if (!kv) return;
+    var eq = kv.indexOf('=');
+    var k = eq < 0 ? kv : kv.slice(0, eq);
+    try {
+      query[decodeURIComponent(k)] = eq < 0 ? '' : decodeURIComponent(kv.slice(eq + 1));
+    } catch (e) {}
+  });
+  var embedded = !!window.__EMBED || query.embed === '1';
+  var embeddedCompact = !!window.__EMBED_COMPACT || query.compact === '1';
   var card = window.CardCodec.decode(cardHash.replace(/^#/, '').replace(/!.*$/, ''));
 
   if (!card || !byId[card.theme]) {
@@ -386,9 +399,14 @@
   }
 
   // 制作器里的预览（iframe 内嵌、画布很宽）：信封按视口高度放大，见 player.css 的 is-embed
-  if (window.__EMBED) document.body.classList.add('is-embed');
+  // 预览里卡片只有三四百像素宽，贴图长边 1280 是三四倍浪费；像素比和多重采样也降一档。
+  // 这些只影响这一处内嵌预览，扫码打开的正是全画质那张卡。
+  if (embedded) {
+    window.__GC_PERF = { long: 640, dprCap: 1.5, samples: 2 };
+    document.body.classList.add('is-embed');
+  }
   // 分享页那条窄预览：一进来就亮卡片，别先闪一下被裁掉的信封
-  if (window.__EMBED_COMPACT) {
+  if (embeddedCompact) {
     document.body.classList.add('is-compact');
     reveal();
   }

@@ -3,7 +3,16 @@
 // picture goes to foil (whatever the mode picks out, and as much of it as asked), recoloured in
 // the foil and raised off the paper; the rest stays printed as it was.
 
-const LONG = 1280; // a front's long side, pixels
+// a front's long side, pixels. 1280 is what a full-screen card needs; the maker's preview shows
+// the card ~350px wide, so it asks for less (see setLong) and skips most of the pixel work below.
+let LONG = 1280;
+
+export function setLong(px) {
+  const n = Math.round(Number(px));
+  if (Number.isFinite(n) && n >= 320) LONG = n;
+}
+
+export const getLong = () => LONG;
 
 export const SHAPES = [
   { key: 'original', name: 'As it is' },

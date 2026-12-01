@@ -78,10 +78,13 @@ CARD_BASE="https://你的域名/" node build/build.mjs
 python -m pip install fonttools brotli
 python build/fonts.py
 
+# 1.5 换了封面图之后，重做主题缩略图（制作台按钮用，192×269）
+cd tools && node thumbs.mjs && cd ..
+
 # 2. 构建渲染引擎（改了 vendor/renderer 里的源码才需要）
 cd vendor/renderer && npm install && OUT=../../build/engine.bundle.js node build.mjs && cd ../..
 
-# 3. 打包两个产物
+# 3. 打包产物：dist/site/（线上）+ dist/maker.html（离线单文件）
 node build/build.mjs
 ```
 
@@ -89,8 +92,11 @@ node build/build.mjs
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/site/` | 部署用的播放器（index.html + engine.js + 字体 + 7 张封面 + 7 张内页图） |
-| `dist/maker.html` | 卖给买家的单文件生成器 |
+| `dist/site/` | 部署用（index.html 播放器 + maker.html 制作台 + engine.js + 17 片字体 + 封面 / 内页 / 缩略图） |
+| `dist/maker.html` | 卖给买家双击打开的单文件生成器（播放器和字体全内嵌，约 6MB） |
+
+线上那份 `dist/site/maker.html` 只有 128KB：预览不内嵌播放器，而是 iframe 指向同源的
+`/index.html?embed=1`，引擎、字体、封面都走 HTTP 缓存。两份界面代码是同一份，构建时编译两次。
 
 目录结构：
 
@@ -104,7 +110,8 @@ vendor/
   fonts/         马善政毛笔楷（OFL）
 assets/
   art/           封面插画（原图）
-  art-preview/   预览用小图
+  art-preview/   预览用中图（540×756）
+  art-thumb/     制作台主题按钮缩略图（192×269）
   inside-art/    每套一张内页跨页图（打开后左页插画 + 右页信纸）
   inside-art-src/ 内页图原图（带平台水印，处理后生成 inside-art/）
   fonts/         字体子集（常用字 / 生僻字两片）
@@ -120,9 +127,10 @@ HANDOFF.md       给接手的人：数据契约、坑、验收、常见迭代任
 
 原版引擎只有拉丁手写体 Caveat，中文会掉到系统字体上，很难看。改动：
 
-1. **嵌入马善政毛笔楷（OFL 可商用）**，切成两片：
-   - `hand-l1.woff2`：GB2312 一级字 3755 个，1.6MB，覆盖日常用字，**默认只下载这一片**
-   - `hand-l2.woff2`：其余 3008 个生僻字，1.0MB，通过 `unicode-range` 声明，只有名字里真的用到生僻字时才下载
+1. **嵌入马善政毛笔楷（OFL 可商用）**，按字频切成 17 片：
+   - `hand-01…16.woff2`：GB2312 一级字 3755 个按使用频率等分，每片约 100KB。每片一条 `@font-face` 带 `unicode-range`，**浏览器只下载正文真正用到的那几片**，一张贺卡通常 3–6 片（300–700KB）
+   - `hand-l2.woff2`：其余 3008 个生僻字（0.95MB），只有名字里真的用到生僻字时才下载
+   - 字频表在 `build/char-rank.txt`，由 `build/rank.py` 生成（`pip install wordfreq`），已提交；换分片方案才需要重跑
 2. **改了断行**：中文没有空格，原来会从词中间硬切（"期/待"分两行）。现在遇到放不下的一行会先整体缩一点字号，并且标点不会跑到行首。
 3. **行距** 1.18 → 1.34，中文需要更松一点才像手写。
 4. **字体加载带样本文本**：`document.fonts.load(font, 卡片文案)`，确保按 unicode-range 只下载真正需要的字片，并且在画字之前就绪。

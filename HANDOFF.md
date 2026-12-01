@@ -23,7 +23,7 @@
 | 换纸时内页跟着变色 | ✅ 浅色纸染内页纸底；深夜蓝只作卡纸（§6.16） |
 | 介绍 | 品牌名 2026-12-01 由「纸间」改为「拆念」 |
 | 制作台上线形态 | ✅ 双形态：`dist/site/maker.html`（手机可用）+ `dist/maker.html`（离线单文件） |
-| 手机端预览性能 | 🟡 已诊断未修：首屏 7.7s、切封面阻塞 3s+，原因与四种解法见 §6.18 |
+| 手机端预览性能 | ✅ 已优化：制作台首屏 6.2MB→268KB、切封面阻塞 3s+→0.5–1.3s（§6.18） |
 | 域名 / HTTPS | ✅ 2026-12-01 19:40 实测：CNAME → `bad58ce84d7b8143.vercel-dns-017.com`，首页 / maker / engine / 字体全部 200，证书正常 |
 | 线上版本 | 🟡 线上还是 18:46 那次部署，本轮改动只在本地 `dist/site`，重新部署后才会生效（§10.7） |
 | 照片模式 | ⛔ 未做，且**纯前端做不了**（见 §5） |
@@ -95,7 +95,8 @@ cd vendor/renderer && npm install && \
                               │                  ├─► URL = 底座地址 + '#' + payload
                               │                  ├─► 二维码（CardQR 自绘）
                               │                  └─► 分享图（canvas 1080×1440）
-                              └─► iframe(srcdoc=PLAYER_SRC + 启动数据)          ← 首次预览
+                              └─► iframe ← 线上：src=/index.html?embed=1#payload（同源、吃缓存）
+                                          ← 离线：srcdoc = PLAYER_SRC + 启动数据
                                    └─ postMessage → player.updateCard → stage.updateCard / replace ← 增量更新
 
 【收件人侧】 index.html（部署一次）
@@ -105,11 +106,21 @@ cd vendor/renderer && npm install && \
   火漆遮罩 .veil（自己的 CSS/JS），揭幕后把 body 从 stage-seal 切到 stage-card
 ```
 
-**只有一份播放器代码**：`src/player/index.html` 被 build 出两次——线上版（资源是外部文件、引擎 `defer`）和内嵌版（资源是 data URI、引擎内联），后者整份塞进 `maker.html` 的 `window.PLAYER_SRC`。所以预览和线上是同一份代码，不存在"预览和实际不一样"。
+**只有一份播放器代码**：`src/player/index.html` 被 build 出两次——线上版（资源是外部文件、引擎 `defer`）和内嵌版（资源是 data URI、引擎内联）。线上制作台的预览**直接 src 到同源的那份线上播放器**（带 `?embed=1`），离线单文件才把内嵌版整份塞进 `window.PLAYER_SRC`。两条路都走同一份 `player.js` + `page.js`，所以预览和线上仍然一致；差别只在「从哪拿资源」。
 
 生成器布局按制作流程组织：顶部“做卡 / 封装”步骤、左侧封面/纸张/工艺/文字/音乐工具、中央实时预览、右侧当前工具设置；进入封装后，设置区只留分享图、两个按钮和一句说明。中央预览**就是舞台本身**（没有手机壳，也没有「手机 / 舞台」切换），分享态发 `compact` 让播放器直接亮卡片（§6.17）。
 
-**生成器有两份产物，同一份代码**：`dist/maker.html` 是离线单文件（发给买家双击打开），build 结束时复制一份成 `dist/site/maker.html`。之所以要网页版——**买家大概率在手机上，手机浏览器打不开本地 html 文件**。部署后：`/` 是播放器，`/maker.html` 是制作台，同源同底座。
+**生成器有两份产物，界面代码同一份**（`writeMaker()` 的 `web` / `offline` 两个分支）：
+
+| | `dist/site/maker.html`（线上） | `dist/maker.html`（离线） |
+| --- | --- | --- |
+| 体积 | ~128KB | ~5.9MB |
+| 预览装载 | `iframe src=/index.html?embed=1&v=N#payload` | `srcdoc = PLAYER_SRC` |
+| 主题缩略图 | 外链 `assets/art-thumb/*.webp`（合计 51KB） | base64 内嵌 |
+| 字体 | 外链 17 片，按正文用字挑着下 | base64 内嵌全 17 片 |
+| 给谁用 | 买家手机（浏览器打不开本地 html） | 买家双击打开、断网可用 |
+
+为什么不合成一份：手机上下载 6MB 再把内嵌的 5.5MB 播放器解析一遍，首屏七八秒（§6.18）。同一份界面代码编译两次的成本，比让每个买家多等五秒便宜得多。
 
 ### 不可轻易推翻的三个决策
 
@@ -132,21 +143,24 @@ cd vendor/renderer && npm install && \
 | `src/player/player.js` | 解码 → 组装 card-data → 火漆交互 → 音乐盒 | 中 |
 | `src/maker/maker.html` | 生成器骨架 + 四个注入点 | 中 |
 | `src/maker/maker.js` | 表单状态、预览、二维码、分享图、存档 | 高 |
-| `src/maker/preview.js` | 预览的装载与同步：`srcdoc` 注入 `__CARD_PAYLOAD_HASH / __EMBED`，`postMessage` 发 `card-update` / `preview-view`（含 `compact`） | 中 |
+| `src/maker/preview.js` | 预览的装载与同步：有 `MAKER_EMBED_URL` 就 `iframe src`（线上），否则 `srcdoc` 注入 `__CARD_PAYLOAD_HASH / __EMBED`（离线）；`postMessage` 发 `card-update` / `preview-view`（含 `compact`） | 中 |
 | `src/maker/maker.css` | 生成器样式 | 中 |
 | `vendor/renderer/` | 3D 引擎 fork（`src/*.js` 才是源码） | 低，改动见 §7 |
 | `build/build.mjs` | 打包两份产物 | 低 |
 | `build/base.txt` | **底座地址（二维码指向的域名）**，构建时读取；换域名带一次 `CARD_BASE` 即可改写 | 换域名时 |
-| `build/fonts.py` | 中文字体切两片 + 生成 unicode-range | 低 |
+| `build/fonts.py` | 中文字体按字频切 16 片（一级）+ 1 片（二级）+ 生成 unicode-range | 低 |
+| `build/rank.py` | 生成 `build/char-rank.txt`（3755 字按字频排序，需要 `pip install wordfreq`）；分片方案的依据，产物已提交 | 几乎不动 |
+| `build/char-rank.txt` | 一级字库字频表，`fonts.py` 的输入 | 几乎不动 |
 | `build/engine.bundle.js` | 引擎打包产物（**构建输入，别手改**） | 由 build 生成 |
 | `assets/art-src/` | 封面原图（1024×1536，带水印）+ manifest | 加封面时 |
-| `assets/art/` `assets/art-preview/` | 由 `tools/art.mjs` 生成 | 自动 |
+| `assets/art/` `assets/art-preview/` | 由 `tools/art.mjs` 生成（880×1232 印刷用 / 540×756 预览用） | 自动 |
+| `assets/art-thumb/` | 制作台主题按钮的缩略图（192×269，七张合计 51KB），由 `tools/thumbs.mjs` 生成 | 加封面时 |
 | `assets/inside-art/` | 每套卡片一张横向内页跨页图（1536×1024 WEBP，产物素材） | 换设计时 |
 | `assets/inside-art-src/` | 内页图**原图**（1536×1024 PNG，带平台水印，`inside-art.mjs` 的输入） | 换设计时 |
-| `dist/site/` | **部署这个目录**（11MB，23 个文件）。`index.html` 是播放器，`maker.html` 是制作台 | 自动 |
-| `dist/maker.html` | 离线单文件制作台（6.1MB），站点里那份是它的副本 | 自动 |
+| `dist/site/` | **部署这个目录**（约 3.5MB / 40 个文件）。`index.html` 是播放器，`maker.html` 是制作台（128KB，预览外链 `/index.html`），`assets/fonts/` 是 17 片字体切分 | 自动 |
+| `dist/maker.html` | 离线单文件制作台（约 5.9MB），播放器与字体全内嵌 | 自动 |
 | `reference/` | 两个上游开源项目，只读参考 | 不动 |
-| `tools/` | 验收与素材脚本，不进产物：`inside-art.mjs`（内页图后处理）、`art.mjs`（封面）、`shot-card.mjs` / `shot-player.mjs` / `shot-maker.mjs`（截图）、`qr-check.mjs`（二维码反向解码） | — |
+| `tools/` | 验收与素材脚本，不进产物：`inside-art.mjs`（内页图后处理）、`art.mjs`（封面）、`thumbs.mjs`（缩略图）、`shot-card.mjs` / `shot-player.mjs` / `shot-maker.mjs` / `shot-web.mjs`（截图）、`qr-check.mjs`（二维码反向解码）、`perf-check.mjs`（手机口径性能复测） | — |
 
 ### 注入点（改模板时别删）
 
@@ -249,12 +263,15 @@ cd vendor/renderer && npm install && \
 
 | 约束 | 数值 | 说明 |
 | --- | --- | --- |
-| 单张卡首屏 | ≈ 2.2–2.4MB | 引擎 620KB + 字体 1.6MB + 一张封面 ≤220KB |
-| 生僻字触发 | +1.0MB | 名字里出现 GB2312 二级字才会下 l2 字体 |
-| 内页图（打开时才加载） | ≈ 70–160KB / 张 | 1536×1024 WEBP q74；七张合计约 710KB |
+| 单张卡首屏 | ≈ 0.9–1.3MB | 引擎 621KB（brotli 后约 180KB）+ 字体按需 3–6 片（实测 23 字示例触发 6 片、630KB）+ 一张封面 ≤220KB |
+| 字体分片 | 17 片，单片 96–119KB | 一级字库按字频等分 16 片 + 生僻字 1 片；浏览器只下正文用到的那几片（§6.18） |
+| 生僻字触发 | +0.95MB | 名字里出现 GB2312 二级字才会下 l2 那一片 |
+| 内页图 | ≈ 70–160KB / 张 | 1536×1024 WEBP q74；七张合计约 710KB。现在建卡时就取，开卡不再等待 |
 | 二维码上限 | 内容 ≈ 3KB | 大约 200 汉字就到底了，别指望塞图片 |
-| `maker.html` | 6.05MB（brotli 3.80MB） | 字体+封面+七张内页+引擎全内嵌，故意这么大（离线、单文件）。**线上那份沿用了同一份产物，手机 4G 首屏要 7s+，见 §6.18** |
-| `dist/site` | 11MB / 23 文件 | 其中 `maker.html` 占 6.2MB，只在打开制作台时下载；**看一张卡仍然只加载 ≈2.4MB**（引擎+字体+1 张封面） |
+| `dist/site/maker.html`（线上） | 128KB | 不内嵌播放器：预览 iframe 指向 `/index.html`，缩略图 51KB、字体 17 片都走外链与缓存 |
+| `dist/maker.html`（离线） | 5.9MB | 字体+封面+七张内页+引擎全内嵌，故意这么大（双击打开、断网可用） |
+| 制作台首屏 | 268KB + 预览 iframe 1.8MB | 本地未压缩口径；上 CDN 后约 1.3MB。切封面从 3s+ 降到 0.5–1.3s（4 倍降速口径，§6.18） |
+| `dist/site` | 5.3MB / 45 文件 | 字体 2.8MB + 封面 976KB + 内页 704KB + 缩略图 72KB，都是按需下载 |
 | 引擎单帧预算 | 手机 60fps 没问题 | 场景很简单（几张平面 + 一个 shader 光效） |
 
 **照片做不了不是偷懒**：一张 200×280 的缩略图压到 4KB 都很难看，而二维码上限 3KB。要做照片必须上后端（§9）。
@@ -378,44 +395,51 @@ cd vendor/renderer && npm install && \
 
 **别做的事**：不要靠"把 iframe 缩小再 scale"来塞下信封——文字会糊，而且 `ResizeObserver` 量到的是逻辑尺寸，引擎的取景会跟着骗人。
 
-### 6.18 手机上实时预览加载慢、切封面卡（已诊断，未修）
+### 6.18 手机上实时预览加载慢、切封面卡（已修，2026-12-01）
 
-**症状**：电脑上打开制作台（`/maker.html`）预览几乎瞬时，换封面也顺；同一台电脑的浏览器切到手机尺寸 / 真机打开，首屏要等好几秒，切一次封面卡一下，低端机上千元机尤其明显。
+**症状**：电脑上打开制作台（`/maker.html`）预览几乎瞬时，换封面也顺；手机尺寸 / 真机打开，首屏要等好几秒，切一次封面卡一下，千元机尤其明显。
 
-**实测（2026-12-01，Chrome 390×844 / DPR2 / 4× CPU 降速 / file://，不含网络）**：
+**当时的实测**（390×844 / DPR2 / 4× CPU 降速）：首屏 7.67s、切一次封面主线程阻塞 3.1–4.4s、每次切封面重编 5–7 个着色器；`maker.html` 6.05MB，其中 `PLAYER_SRC` 5.47MB（字体 base64 3.46MB + 插画 1.33MB + 引擎 0.61MB），而预览是 `iframe srcdoc`，这 5.47MB 还要再解析一遍。
 
-| 指标 | 实测 |
-| --- | --- |
-| `maker.html` 原始 / gzip / brotli | 6.05MB / 4.19MB / 3.80MB |
-| DOMContentLoaded | 1051ms |
-| 预览首帧就绪（`#previewLoading` 消失） | 7670ms |
-| 切一次封面主线程阻塞 | 3.1–4.4s，单次长任务最长 3.5s |
-| 切一次封面 `linkProgram` | 5–7 次（每次都在重编同一批着色器） |
+**根因有四条**，一条一条对应解法：
 
-**原因一：体积，而且是"双份体积"**
+1. **线上那份沿用了离线单文件**。离线版要能双击打开，内嵌播放器是对的；线上版没这个需求，纯粹是"一份产物两处用"图省事，于是每个手机用户下载 6MB、解析两遍。
+2. **字体整包下载**。中文字体 2.7MB（一级 1.7MB + 二级 1.0MB），一张贺卡正文只有几十个字，却要下全量。
+3. **`replace()` 先拆后建**：`old.dispose()` 把旧材质释放，three.js 程序引用计数归零、缓存程序被回收，紧接着 `build()` 同款材质只能从头编译。CPU profile 里 524ms 停在 `getProgramInfoLog`（链接后同步读日志，等于等 GPU）。
+4. **预览按整屏规格渲染**：正面长边 `LONG=1280`（预览里卡片只有三四百像素宽）、DPR 上限 2、4× MSAA，加上 dock 的 `backdrop-filter` 压在 WebGL 画布上；iframe 滚出屏幕后 rAF 也不停。
 
-`maker.html` 里 `PLAYER_SRC` 占 5.47MB：中文字体 base64 **3.46MB**（woff2 本体 2.72MB：`hand-l1` 1.7MB + `hand-l2` 1.0MB）、插画 base64 1.33MB、引擎 0.61MB；另有 `MAKER_ART`（7 张缩略图）0.44MB。手机 4G 光下载就 7 秒起。
+**解法（都已在 `perf/preview-speed` 分支落地）**：
 
-更糟的是预览走 `iframe.srcdoc`（`preview.js` 的 `reload()`），浏览器要把这 5.47MB **再解析一遍**，同一份内容在内存里存在两份。离线单文件是给买家双击用的，本地读盘快；**但线上那份 `/maker.html` 完全没必要也做成单文件**——只是当初"一份代码两种形态"图省事。
+| # | 改动 | 位置 |
+| --- | --- | --- |
+| 1 | 线上制作台不再内嵌播放器：`iframe src=/index.html?embed=1&v=N#payload`，同源、吃 HTTP 缓存；缩略图换 192px 外链；离线单文件保持原样 | `build/build.mjs` 的 `writeMaker({mode})`、`preview.js`、`player.js`（读 `?embed=1`） |
+| 2 | 字体按字频切 17 片，`unicode-range` 让浏览器只下用到的几片 | `build/rank.py`（生成字频表）+ `build/fonts.py` + `build.mjs` 的 `fontFaces()` |
+| 3 | 先建后拆 + 程序锚：旧材质不立刻 dispose，进一个 48 条的队列吊着，程序缓存不失效；队列满了才真拆 | `stage.js` 的 `replace()` / `retire()` |
+| 4 | 预览降规格：`window.__GC_PERF = {long:640, dprCap:1.5, samples:2}`；embed 下关掉 dock/sound 的 `backdrop-filter` | `player.js`、`page.js`、`stage.js`、`studio.js`（`setLong`）、`player.css` |
+| 5 | 切回上一个外观直接换回缓存的那张卡（只留一张，多留一张手机就多背一张正面画布） | `stage.js` 的 `spare` |
+| 6 | 不可见就停渲染：IntersectionObserver + `visibilitychange` 暂停 rAF，回来时重置时钟 | `stage.js` 的 `rest()` / `wake()` |
 
-**原因二：每次 `replace()` 都把着色器重编一遍**
+**改动后的实测**（同一口径，390×844 / DPR2 / 4× CPU 降速）：
 
-`vendor/renderer/src/stage.js` 的 `replace()` 先 `old.dispose()` 释放旧卡片材质，three.js 的程序引用计数归零 → 缓存程序被回收 → 紧接着 `build()` 新的同款材质，只能从头编译。CPU profile 里 524ms 停在 `getProgramInfoLog`（three.js 链接后同步读日志，等于等 GPU）。手机驱动编译着色器比桌面慢一个量级，这一下就是几百毫秒。
+| 指标 | 改前 | 改后 |
+| --- | --- | --- |
+| 制作台首屏 | 6200KB / 7670ms | 268KB / 3736ms（本地未压缩；CDN brotli 后约 1.3MB） |
+| 预览 iframe 传输 | 隐含 5.47MB 文档解析 | 1819KB / 10 个请求（引擎 621 + 封面 215 + 字体 6 片 630 + 内页 153） |
+| 切封面阻塞 | 3100–4400ms | 1170–1350ms（新外观）、470–590ms（切回上一个） |
+| 切封面重编着色器 | 每次 5–7 个 | 首次 3 个，之后 0 |
 
-叠加像素流水线：正面长边 `LONG = 1280`（`studio.js`），每次 6–7 次 `getImageData`、13–16 张 canvas、10–13 次 `texSubImage2D`；而预览里卡片实际只显示约 350px 宽。手机端还有 DPR2 + bloom 多级降采样 + grain + `.gc-dock` 的 `backdrop-filter` 叠在 WebGL 画布上，GPU 全程高压；iframe 滚出屏幕后 rAF 也不停。
+**还没做的**（按性价比排，做之前先量）：
 
-**解法（按性价比排序，动手之前先读 §5 预算和 §7 规矩）**：
+- 内页跨页图（153KB）在**建卡时**就取，卡片合着也照取。要再省就得让 `drawFaces` 延后到第一次摊开，引擎改动不小，先不动。
+- 像素流水线（`studio.js` 的 cover/mask/art 一遍遍算）仍是切换时最大的一块 CPU。降到 640 长边后已经砍掉一半；再往下要么上 `OffscreenCanvas` + Worker 把这一坨挪出主线程，要么再降分辨率（会糊，别）。
+- 封面在预览里可以走 `assets/art-preview`（540px）而不是 `assets/art`（880px），省约 135KB/张，但两者清晰度差一档，没做。
 
-1. **线上产物拆分**（最大收益）：网页版 `maker.html` 不内嵌播放器，iframe 改 `src="/player-embed.html"`，引擎走已有的 `/engine.js`（immutable 缓存），插画按主题 URL 懒加载，字体走 `/assets/fonts`。6.05MB → 约 0.3MB，首次另加 0.6MB 引擎 + 当前那一张封面。离线 `dist/maker.html` 保持单文件不动，`build/build.mjs` 里加一个"网页版"分支即可。
-2. **字体再分片**：`build/fonts.py` 把 `hand-l1` 从 1 片切成 12–20 片（按 unicode-range + 字频），一张贺卡通常只触发 1–3 片，2.7MB → 200–500KB。注意 `unicode-range` 是浏览器按页面实际用字挑片，切太碎会增加请求数，12–20 片是平衡点。
-3. **`replace()` 改「先建后拆」**：新卡片 `build()` 完成、`layout()` 之后再 dispose 旧的，程序引用不归零即可复用，能消掉那 0.5s 编译停顿。改动只在 `stage.js` 的 `replace()` 一处，但**必须验 §8 的手工清单**（尤其"换封面后旧卡不残影、显存不涨"）。
-4. **预览降规格**：`__EMBED` 时 `LONG` 768–896、`setPixelRatio` 上限 1.5、跳过 bloom/grain、去掉 dock 的 `backdrop-filter`。像素工作量直接降 2–3 倍，视觉上看不出差别（卡片显示宽度只有 350px 左右）。
-5. **停掉看不见的渲染**：`stage.js` 用 IntersectionObserver + `visibilitychange` 暂停 rAF，别让滚到设置区的预览一直烧 GPU。
-6. 顺手：`defOf` 结果按外观签名做 LRU 缓存（来回切同一主题即时）、字体 `font-display: swap`、确认 CDN 开了 brotli。
+**别做的事**：
 
-**预期**：4G 首屏 7–10s → 2–3s，引擎和字体进缓存后首帧 <0.6s；切封面 3s+ 阻塞 → 300ms 以内。
-
-**别做的事**：别为了省事把线上那份也继续当单文件塞（等于把 5MB 交给手机解析两遍）；也别用"降低到 640px 贴图"这种便宜办法——预览里卡片会糊，买家第一眼就是它。
+1. 别把线上那份又合并回单文件——6MB 是给"双击打开"付的代价，不该让手机流量来付。
+2. 别用"把 iframe 缩小再 scale"来省像素：文字会糊，`ResizeObserver` 量到的是逻辑尺寸，引擎取景会跟着骗人。
+3. 别在 `retire()` 里把材质也 dispose 掉——程序锚一断，第 3 条改动等于白做。
+4. `spare.key` 必须记**被留下的那张卡**的外观签名。记成新来的那张，回切时会换出一张不属于该外观的卡（本次实现踩过，`tools/shot-web.mjs` 里有回归检查）。
 
 ---
 
@@ -427,7 +451,9 @@ cd vendor/renderer && npm install && \
 | --- | --- |
 | `src/page.js` | `HAND` 字体栈加 `GCHand` + 楷体回退；`document.fonts.load` 带样本文本；卡片定义和增量更新透传 `recipient`、`sender`、`motifTheme`、`insideArt`、`paperTint` |
 | `src/faces.js` | CJK 行距 1.34；先缩字号再断行；标点不落行首；内页插画/称呼/落款绘制；`tintPaper()` 换纸时染内页纸底 |
-| `src/stage.js` | `setClearColor(0xfaf6ee)`，把纯白舞台换成暖纸色 |
+| `src/stage.js` | `setClearColor(0xfaf6ee)`，把纯白舞台换成暖纸色；`replace()` 先建后拆 + 程序锚队列 + `spare` 回切缓存；`rest()/wake()` 在不可见时停 rAF；读 `window.__GC_PERF` 决定 DPR 上限与 MSAA |
+| `src/studio.js` | `LONG` 从常量改成 `setLong()/getLong()`，让预览能按更小的长边出图（`page.js` 在 mount 时调用） |
+| `src/page.js` | 在 mount 开头读 `window.__GC_PERF` 并 `setLong()`；`appearanceOf()` 的结果作为外观签名传给 `stage.replace()`，首屏那张用 `stage.note()` 登记 |
 
 渲染器改动后必须先运行 `cd vendor/renderer`，设置 `OUT=../../build/engine.bundle.js` 再 `node build.mjs`，然后回根目录运行 `node build/build.mjs`。只跑第二步会把过期的引擎 bundle 嵌进制作器，这是之前“内页图案空白”的原因。
 
@@ -442,7 +468,7 @@ cd vendor/renderer && npm install && \
 
 ## 8. 验收
 
-### 四条命令
+### 验收命令
 
 ```bash
 cd tools
@@ -451,8 +477,10 @@ node shot-card.mjs moon  # 输出 moon-front/lit/inside/back.png，逐帧确定�
 for t in christmas birthday newyear rose garden moon gold; do node shot-card.mjs $t out; done
                          # 动了内页图 / 纸色 / 信纸排版时，七套一起过
 node shot-player.mjs sample-payload.txt out --seal   # 走完整流程，检查有无 HTTP 4xx / JS 报错
-node shot-maker.mjs out  # 生成器：桌面预览（切「文字」后卡片应自动拆开）+ 390px 手机整页
+node shot-maker.mjs out  # 生成器（离线单文件）：桌面预览（切「文字」后卡片应自动拆开）+ 390px 手机整页
+node shot-web.mjs out    # 生成器（线上版）：预览 iframe 走 src，切封面 / 切回上一个 / 分享态各截一张
 node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预览是不是完整的卡（§6.17）
+node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
 ```
 
 `shot-player.mjs` 会打印 `没有报错` 或列出所有 4xx/console error——**这条必须干净**，之前 `favicon` 缺失、`gc-hint` 为空都是靠它发现的。
@@ -489,7 +517,7 @@ node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预�
 
 3. **分享图排版**：目前底部留白偏多（1080×1440 里 caption 到 footer 有 ~270px 空档）。调 `maker.js` 的 `poster()` 坐标即可。
 4. **更多封面**：7 → 12 套。边际成本几乎为 0，SKU 数量直接影响转化。流程见 §11.1。
-5. **手机端预览性能**（诊断已完成，见 §6.18）：四件事——线上产物拆分（6.05MB → 约 0.3MB）、字体再分片（2.7MB → 200–500KB）、`replace()` 先建后拆复用着色器（省 0.5s 编译停顿）、预览降 LONG/DPR 并跳过 bloom。实测口径在 §6.18，改完按同一口径复测。注意旧版这里写的"每次改文案重载 6MB 文档"已经不成立——文案走 `postMessage`，重载只在首次和「重播开场」。
+5. ✅ **手机端预览性能**：已完成（§6.18）。还剩内页图提前加载、把像素流水线挪进 Worker 两件，收益要重新量。
 6. **纸张从"颜色"升级到"质感"**：现在六个选项只是色相不同。加压纹 / 水彩纸 / 珠光这类纹理才是真的拉开 SKU，而且 `tintPaper()` 已经能复用它做纸底合成，成本主要在出纹理和调观感。
 7. **深夜蓝配一套深色内页**：它是唯一「选了几乎没变化」的选项（§6.16 的明度闸）。如果这套卖得好，单独出一版深色内页图，比全量 7×6 张划算得多。
 

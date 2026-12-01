@@ -69,12 +69,6 @@
     }
 
     function reload() {
-      var source = window.PLAYER_SRC;
-      if (!source) {
-        showError();
-        return;
-      }
-
       var version = ++loadVersion;
       ready = false;
       loading.hidden = false;
@@ -88,6 +82,21 @@
       frame.onload = function () {
         if (version !== loadVersion) return;
       };
+
+      // 线上那份制作台不内嵌播放器：预览直接指向同源的真播放器页面，引擎、字体、封面都能
+      // 走 HTTP 缓存（离线单文件没有这条件，只能走下面的 srcdoc）。
+      if (window.MAKER_EMBED_URL) {
+        frame.removeAttribute('srcdoc');
+        frame.src = window.MAKER_EMBED_URL + '?embed=1' + (compact ? '&compact=1' : '') +
+          '&v=' + version + '#' + options.getPayload();
+        return;
+      }
+
+      var source = window.PLAYER_SRC;
+      if (!source) {
+        showError();
+        return;
+      }
 
       var head = /<head\b[^>]*>/i.exec(source);
       if (!head) {
