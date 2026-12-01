@@ -39,6 +39,7 @@
     } catch (e) {}
   });
   var embedded = !!window.__EMBED || query.embed === '1';
+  if (embedded) window.__MAKER_PREVIEW_ID = query.previewId || window.__MAKER_PREVIEW_ID || '';
   var embeddedCompact = !!window.__EMBED_COMPACT || query.compact === '1';
   // 制作台里的预览默认**不演开场**，一进来就是那张卡：编辑时看的是封面，不是信封。
   // 想看拆封就点「重播开场」，那条路带 ritual=1，走完整仪式。

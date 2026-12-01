@@ -327,18 +327,27 @@
   // 最短停 1.1s——电脑上秒开时直接闪过去，反而像闪屏 bug。
   var boot = $('#boot');
   var bootFail = $('#bootFail');
+  var bootLine = $('#bootLine');
   var bootStart = Date.now();
   var booted = false;
 
   function settleBoot() {
     if (booted) return;
     booted = true;
+    boot.classList.remove('is-failed');
+    bootFail.hidden = true;
+    bootLine.textContent = '把心意折好，马上就好';
     var wait = Math.max(0, 1100 - (Date.now() - bootStart));
     setTimeout(function () {
       boot.classList.add('is-going');
       document.body.classList.remove('is-booting');
       setTimeout(function () { boot.hidden = true; }, 560);
     }, wait);
+  }
+
+  function bootSlow() {
+    if (booted) return;
+    bootLine.textContent = '卡片还在准备，请稍候';
   }
 
   function bootFailed() {
@@ -350,6 +359,7 @@
   $('#bootRetry').addEventListener('click', function () {
     boot.classList.remove('is-failed');
     bootFail.hidden = true;
+    bootLine.textContent = '把心意折好，马上就好';
     previewController.reload();
   });
 
@@ -360,6 +370,7 @@
     status: $('#previewStatus'),
     getCard: card,
     getPayload: payload,
+    onSlow: bootSlow,
     onReady: settleBoot,
     onError: bootFailed
   });

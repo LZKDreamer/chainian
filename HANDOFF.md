@@ -455,7 +455,7 @@ cd vendor/renderer && npm install && \
 **改法**（参考同类产品的启动页：居中图形 + 品牌名 + 一句文案 + 三个点）：
 
 - **启动页**（`src/maker/maker.html` 的 `#boot` + `maker.css` 的 `.boot-*`）：纸色背景 + 一只手封好的信封（封口折线、蜡封「启」在呼吸）+ 「拆念」+「把心意折好，马上就好」+ 三点。动效只用 `transform/opacity`——它和预览里的 WebGL 抢同一块 GPU，别在这里用 `filter: blur` 或大面积 `box-shadow` 动画。
-- **挡在门口**：`body.is-booting`（`overflow:hidden`）由 `maker.js` 的 `settleBoot()` 在预览 ready 后解掉；**最短停 1.1s**，否则桌面秒开时会一闪而过，像闪屏 bug。
+- **挡在门口**：`body.is-booting`（`overflow:hidden`）由 `maker.js` 的 `settleBoot()` 在预览 ready 后解掉；**最短停 1.1s**，否则桌面秒开时会一闪而过，像闪屏 bug。预览 12 秒仍未 ready 时只改成「卡片还在准备，请稍候」；45 秒无响应才报错。每次 iframe 加载带独立 `previewId`，旧 iframe 的迟到消息不能改变当前启动状态。
 - **失败也留在启动页**：`bootFailed()` 把 `.boot.is-failed` 打开——隐藏「马上就好」那句（两句话叠着很敷衍）、信封压暗、给一句「这封信没点亮 / 信号好像走神了」和「再试一次」。别把用户扔进一个空工作台。
 - **封面直出**：`player.js` 收到 `embed` 且没带 `ritual` 时走 `direct` 分支，直接 `reveal()`——不演火漆、不写提示。CSS 里 `body.is-embed .gc-hint{display:none}`、`.sound{display:none}` 把卡面上的浮件一起收掉。
 - **仪式降级成可选**：`preview.js` 的 `reload({ritual:true})` 才带 `ritual=1`（线上）或 `__EMBED_RITUAL`（srcdoc），这条路会完整演一遍拆封。入口两个：右上角「重播开场」、工艺面板里的「播放真实拆信效果」。

@@ -8,10 +8,22 @@
     var error = options.error;
     var status = options.status;
     var deadline = null;
+    var slowTimer = null;
     var updateTimer = null;
     var loadVersion = 0;
+    var activePreviewId = '';
     var ready = false;
     var lastCard = options.getCard();
+
+    var SLOW_AFTER_MS = 12000;
+    var FAIL_AFTER_MS = 45000;
+
+    function clearLoadTimers() {
+      clearTimeout(slowTimer);
+      clearTimeout(deadline);
+      slowTimer = null;
+      deadline = null;
+    }
 
     function setStatus(text) {
       status.textContent = text;
@@ -22,9 +34,10 @@
       return compact ? '对方收到的样子' : '实时同步';
     }
 
-    function showReady() {
+    function showReady(previewId) {
+      if (String(previewId || '') !== activePreviewId) return;
       ready = true;
-      clearTimeout(deadline);
+      clearLoadTimers();
       loading.hidden = true;
       error.hidden = true;
       setStatus(statusText());
@@ -32,9 +45,10 @@
       if (options.onReady) options.onReady();
     }
 
-    function showError() {
+    function showError(previewId) {
+      if (String(previewId || '') !== activePreviewId || ready) return;
       ready = false;
-      clearTimeout(deadline);
+      clearLoadTimers();
       loading.hidden = true;
       error.hidden = false;
       setStatus('等待重试');
@@ -76,14 +90,19 @@
     function reload(flags) {
       var ritual = !!(flags && flags.ritual);
       var version = ++loadVersion;
+      activePreviewId = String(version);
       ready = false;
       loading.hidden = false;
       error.hidden = true;
       setStatus(ritual ? '正在装封' : '正在准备');
-      clearTimeout(deadline);
+      clearLoadTimers();
+      slowTimer = setTimeout(function () {
+        if (version !== loadVersion || ready) return;
+        if (options.onSlow) options.onSlow();
+      }, SLOW_AFTER_MS);
       deadline = setTimeout(function () {
-        if (version === loadVersion) showError();
-      }, 12000);
+        if (version === loadVersion && !ready) showError(activePreviewId);
+      }, FAIL_AFTER_MS);
 
       frame.onload = function () {
         if (version !== loadVersion) return;
@@ -94,7 +113,7 @@
       if (window.MAKER_EMBED_URL) {
         frame.removeAttribute('srcdoc');
         frame.src = window.MAKER_EMBED_URL + '?embed=1' + (compact ? '&compact=1' : '') +
-          (ritual ? '&ritual=1' : '') + '&v=' + version + '#' + options.getPayload();
+          (ritual ? '&ritual=1' : '') + '&v=' + version + '&previewId=' + encodeURIComponent(activePreviewId) + '#' + options.getPayload();
         return;
       }
 
@@ -112,7 +131,8 @@
       var cardHash = '#' + options.getPayload();
       var boot = 'window.__CARD_PAYLOAD_HASH=' + JSON.stringify(cardHash).replace(/<\//g, '<\\/') +
         ';window.__EMBED=1;window.__EMBED_COMPACT=' + (compact ? 1 : 0) +
-        ';window.__EMBED_RITUAL=' + (ritual ? 1 : 0) + ';';
+        ';window.__EMBED_RITUAL=' + (ritual ? 1 : 0) +
+        ';window.__MAKER_PREVIEW_ID=' + JSON.stringify(activePreviewId) + ';';
       var bootstrap = '<script>' + boot + '<\/script>';
       var insertAt = head.index + head[0].length;
       source = source.slice(0, insertAt) + bootstrap + source.slice(insertAt);
@@ -128,8 +148,9 @@
 
     window.addEventListener('message', function (event) {
       if (event.source !== frame.contentWindow || !event.data || event.data.type !== 'zhijian:preview-status') return;
-      if (event.data.status === 'ready') showReady();
-      else if (event.data.status === 'failed') showError();
+      if (String(event.data.previewId || '') !== activePreviewId) return;
+      if (event.data.status === 'ready') showReady(activePreviewId);
+      else if (event.data.status === 'failed') showError(activePreviewId);
     });
 
     var playRitual = function () { reload({ ritual: true }); };

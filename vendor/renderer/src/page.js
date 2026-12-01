@@ -15,7 +15,13 @@ const HAND = "'Caveat', 'GCHand', 'Kaiti SC', 'STKaiti', 'KaiTi', '楷体', 'Seg
 
 function notifyParentPreview(status) {
   if (window.parent === window) return;
-  try { window.parent.postMessage({ type: 'zhijian:preview-status', status }, '*'); } catch {}
+  try {
+    window.parent.postMessage({
+      type: 'zhijian:preview-status',
+      status,
+      previewId: window.__MAKER_PREVIEW_ID || '',
+    }, '*');
+  } catch {}
 }
 
 const AMOUNT = { details: 0.12, darks: 0.15, colour: 0.3 };
