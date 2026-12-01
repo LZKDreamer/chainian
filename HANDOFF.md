@@ -25,6 +25,8 @@
 | 制作台上线形态 | ✅ 双形态：`dist/site/maker.html`（手机可用）+ `dist/maker.html`（离线单文件） |
 | 手机端预览性能 | ✅ 已优化：制作台首屏 6.2MB→268KB、切封面阻塞 3s+→0.5–1.3s（§6.18） |
 | 首屏启动页 / 封面直出 | ✅ 预览就绪前挡一张启动页；封面 Tab 直接给 3D 卡，拆封仪式收进「重播开场」（§6.19） |
+| 文字面板：称呼 / 正文 / 落款 | ✅ 已修：回切缓存的键改成整张卡，填了立刻印到内页（§6.20） |
+| 代码仓库 / 分支 | ✅ `https://github.com/LZKDreamer/chainian.git`；`main = 828a696`（初始提交），本轮全部改动在 `perf/preview-speed = 2f83797`（**已推送、未合并**）。接手先切到这个分支；推不动见 §6.21 |
 | 域名 / HTTPS | ✅ 2026-12-01 19:40 实测：CNAME → `bad58ce84d7b8143.vercel-dns-017.com`，首页 / maker / engine / 字体全部 200，证书正常 |
 | 线上版本 | 🟡 线上还是 18:46 那次部署，本轮改动只在本地 `dist/site`，重新部署后才会生效（§10.7） |
 | 照片模式 | ⛔ 未做，且**纯前端做不了**（见 §5） |
@@ -63,6 +65,8 @@
 ---
 
 ## 1. 三十秒上手
+
+> 代码在 `https://github.com/LZKDreamer/chainian.git`。`main` 只是初始提交，**本轮全部改动在 `perf/preview-speed` 分支**（已推送、未合并）；clone 后先 `git checkout perf/preview-speed`。`dist/` 被 `.gitignore` 忽略、不进仓库，但 `build/engine.bundle.js` 是提交进去的构建输入，所以 clone 完直接跑下面的 build 就能还原产物。推 GitHub 报 502 时看 §6.21。
 
 ```bash
 # 依赖（只有工具脚本需要，产物本身零依赖）
@@ -486,17 +490,47 @@ cd vendor/renderer && npm install && \
 
 ---
 
+### 6.21 开了 VPN，`git push` 还是 502（会话代理劫持，2026-12-01）
+
+**症状**：本机开了 VPN、浏览器能上 GitHub，但 `git push` / `git ls-remote` 仍报 `CONNECT tunnel failed, 502`，或 `HTTP2 framing layer` / `SSL unexpected eof`；去掉代理直连又超时（那是**没开 VPN 时**的结论）。
+
+**原因**：两层叠加，都不是仓库或凭据的问题。
+
+1. WorkBuddy 每个会话会注入 `http_proxy` / `https_proxy` = `http://127.0.0.1:<会话端口>`（端口每次变，见过 63819 / 51169）。这是工具链内部代理，对 GitHub 的 HTTPS `CONNECT` 一律回 502。git **即使没在 config 里配 proxy 也会读环境变量**，于是照旧撞墙——看起来「没配代理」，其实被环境变量劫持了。
+2. VPN 让直连 GitHub 变得可达，但 git 没享受到。另有两个干扰：Windows schannel 的 `CRYPT_E_REVOCATION_OFFLINE`（CRL 域名被 DNS 污染）会让 curl 直连报错（git 已设 `http.sslBackend=openssl` 不受影响，curl 临时加 `--ssl-no-revoke`）；VPN 刚连上的头几十秒路由 / DNS 未收敛，会偶发一次 21s 连接超时，稍后重试即可。
+
+**解法**：让 git 绕开环境变量代理，走 VPN 直连。
+
+```bash
+# 单次绕法
+env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy \
+  git -c http.proxy= -c https.proxy= push -u origin perf/preview-speed
+
+# 固化（按仓库，覆盖会话环境变量代理；以后直接 git push）
+git config --local http.proxy ""
+git config --local https.proxy ""
+
+# 诊断：看它到底连了谁
+GIT_CURL_VERBOSE=1 git ls-remote origin HEAD   # 应出现 Trying <GitHub IP>:443，而不是 127.0.0.1 代理
+curl --noproxy '*' --ssl-no-revoke -v "https://github.com/LZKDreamer/chainian.git/info/refs?service=git-upload-pack"  # 期望 200
+```
+
+本仓库 `.git/config` 已按上面固化。**没开 VPN 时直连 GitHub 不通**，届时要撤销：`git config --local --unset http.proxy` 和 `--unset https.proxy`。
+
+**别做的事**：别去改 `credential.helper`、别换 remote URL、别反复重试 push——根因是出站链路被代理劫持，认证和仓库地址都没问题。也别把这套配置写进全局 config，只影响本仓库就够了。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
 
 | 文件 | 改动 |
 | --- | --- |
-| `src/page.js` | `HAND` 字体栈加 `GCHand` + 楷体回退；`document.fonts.load` 带样本文本；卡片定义和增量更新透传 `recipient`、`sender`、`motifTheme`、`insideArt`、`paperTint` |
+| `src/page.js` | `HAND` 字体栈加 `GCHand` + 楷体回退；`document.fonts.load` 带样本文本；卡片定义和增量更新透传 `recipient`、`sender`、`motifTheme`、`insideArt`、`paperTint`；mount 开头读 `window.__GC_PERF` 并 `setLong()`；**回切缓存的键用 `keyOf(card) = JSON.stringify(card)` 整张卡**，首屏 `stage.note()` 登记、`stage.replace()` 传同一个键（§6.20，别退回 `appearanceOf`） |
 | `src/faces.js` | CJK 行距 1.34；先缩字号再断行；标点不落行首；内页插画/称呼/落款绘制；`tintPaper()` 换纸时染内页纸底 |
 | `src/stage.js` | `setClearColor(0xfaf6ee)`，把纯白舞台换成暖纸色；`replace()` 先建后拆 + 程序锚队列 + `spare` 回切缓存；`rest()/wake()` 在不可见时停 rAF；读 `window.__GC_PERF` 决定 DPR 上限与 MSAA |
 | `src/studio.js` | `LONG` 从常量改成 `setLong()/getLong()`，让预览能按更小的长边出图（`page.js` 在 mount 时调用） |
-| `src/page.js` | 在 mount 开头读 `window.__GC_PERF` 并 `setLong()`；`appearanceOf()` 的结果作为外观签名传给 `stage.replace()`，首屏那张用 `stage.note()` 登记 |
 
 渲染器改动后必须先运行 `cd vendor/renderer`，设置 `OUT=../../build/engine.bundle.js` 再 `node build.mjs`，然后回根目录运行 `node build/build.mjs`。只跑第二步会把过期的引擎 bundle 嵌进制作器，这是之前“内页图案空白”的原因。
 
@@ -538,6 +572,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 - [ ] 卡片能翻开，中文是手写体，断行没有从词中间切
 - [ ] 收件人、祝福正文和落款一起出现在内页信纸上，背面不再承载落款
 - [ ] 生成器改文案 → 预览真的变了（验 6.1）
+- [ ] 「文字」面板填称呼 / 正文 / 落款，信纸抬头和正文下方都跟着变（验 6.20；回切缓存的键写错时这里填了没反应，输入框也别预填人名当默认值）
 - [ ] 纸张六个选项逐个点一遍：浅色纸要看到左页、信纸、衬边一起变色；深夜蓝卡纸只换衬边和封底，内页仍是浅纸（验 6.16）
 - [ ] 二维码三种配色都能扫（`qr-check.mjs`）
 - [ ] 分享图 1080×1440，标题/二维码/文案不重叠
@@ -553,7 +588,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 
 ### P0（上线前必须）
 
-1. **把本地这套重新部署上线**（§10.7）。域名和 HTTPS 已经通了，但线上跑的是 18:46 的旧构建——本轮「预览去手机壳 / 分享面板精简 / 手机分享页预览」都还没上线。
+1. **把本地这套重新部署上线**（§10.7）。域名和 HTTPS 已经通了，但线上跑的是 18:46 的旧构建——本轮「预览去手机壳 / 分享面板精简 / 手机分享页预览 / 性能六项 / 启动页与封面直出 / 文字面板修复」全都还没上线。代码在 `perf/preview-speed` 分支（已推送、未合并 `main`），部署前先确认取的是这个分支跑出来的 `dist/site`。
 2. **微信真机验证**：微信对未备案域名有拦截和中间页风险。先用真机在微信里打开一次，再谈卖。
 3. **决定 maker.html 要不要公开**：现在它就在站上，任何人拿到网址都能免费用。收钱之前必须处理（口令 / 只做代做款 / 不下发站点地址）。
 
@@ -813,7 +848,7 @@ node shot-card.mjs christmas out-night '{"paper":"midnight","paperTint":true}'  
 - **原生 ES5 风格**：`src/` 下全部是 IIFE + `var`，不用模块、不用构建（除了引擎）。这是为了"双击就能跑、file:// 也能跑"。加新文件请沿用，别引入 `import`
 - **中文注释**：产品面向中文市场，注释、变量释义用中文；引擎 fork 的补丁保持英文注释（便于和上游 diff）
 - **不要新增全局依赖**：`dist/site` 必须能离线自洽；`maker.html` 必须单文件可用
-- **改完跑 `node build/build.mjs`**，产物是提交物的一部分（买家和部署都直接用它）
+- **改完跑 `node build/build.mjs`**。`dist/` 被 `.gitignore` 忽略、**不进仓库**（clone 后跑一次 build 才有产物）；但 `build/engine.bundle.js` 是**提交进去的构建输入**，改了引擎必须重打并一起提交（§7）。买家和部署用的都是 `dist/` 里的产物。
 
 ---
 
