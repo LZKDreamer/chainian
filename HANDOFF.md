@@ -417,7 +417,7 @@ cd vendor/renderer && npm install && \
 | 2 | 字体按字频切 17 片，`unicode-range` 让浏览器只下用到的几片 | `build/rank.py`（生成字频表）+ `build/fonts.py` + `build.mjs` 的 `fontFaces()` |
 | 3 | 先建后拆 + 程序锚：旧材质不立刻 dispose，进一个 48 条的队列吊着，程序缓存不失效；队列满了才真拆 | `stage.js` 的 `replace()` / `retire()` |
 | 4 | 预览降规格：`window.__GC_PERF = {long:640, dprCap:1.5, samples:2}`；embed 下关掉 dock/sound 的 `backdrop-filter` | `player.js`、`page.js`、`stage.js`、`studio.js`（`setLong`）、`player.css` |
-| 5 | 切回上一个外观直接换回缓存的那张卡（只留一张，多留一张手机就多背一张正面画布） | `stage.js` 的 `spare` |
+| 5 | 切回上一个外观直接换回缓存的那张卡（只留一张，多留一张手机就多背一张正面画布）。**键必须是整张卡的内容**，只按外观做键会把文案一起缓存掉，见 §6.20 | `stage.js` 的 `spare`、`page.js` 的 `keyOf()` |
 | 6 | 不可见就停渲染：IntersectionObserver + `visibilitychange` 暂停 rAF，回来时重置时钟 | `stage.js` 的 `rest()` / `wake()` |
 
 **改动后的实测**（同一口径，390×844 / DPR2 / 4× CPU 降速）：
@@ -463,6 +463,26 @@ cd vendor/renderer && npm install && \
 2. 文案别写「加载中 / 正在加载 / Loading」。等的是机器，写给人的话要说人话。
 3. 别在启动页上用 `blur` / 大面积阴影动画——启动页正好压在最需要 CPU 的那两秒上。
 4. `direct` 只在预览里开：收件人那条链接必须保留火漆开场（那是产品最有记忆点的动作，也是它唯一的"加载仪式"）。
+
+---
+
+### 6.20 填了称呼和落款，内页不显示（回切缓存的键写错了）
+
+**症状**：在「文字」面板填「写给谁 / 落款」，预览里的信纸抬头没有「致 X」、正文下方也没有「—— X」；改正文同样不生效。反过来，切封面倒是正常的。
+
+**原因**：§6.18 第 5 条给舞台加了「切回上一个外观直接换回那张卡」的缓存，键用的是 `appearanceOf(card)`——那是**外观**签名（图片、工艺、纸色、特效…），不含 `message` / `recipient` / `sender`。于是每敲一个字：
+
+1. `updateCard` → `stage.replace(0, nextDef, key)`，键和上一张一样；
+2. 命中缓存 → 把上一版旧卡换回来（旧卡的称呼还是空的）；
+3. 刚建好的新卡被塞进 spare。
+
+敲第二下又换回去，两张旧卡来回倒——看起来就是「填了没反应」。顺带还能把卡换回合着的状态（旧卡的 `lay` 是 0）。
+
+**解法**：键改成**整张卡**的 JSON（`page.js` 的 `keyOf = (card) => JSON.stringify(card)`），首屏那张也用同一个函数登记。改文案 → 键变了 → 老老实实重建；切封面再切回来 → 键一样 → 照样命中。
+
+**教训**：缓存的键必须覆盖**绘制结果依赖的全部输入**。这里 `def` 是从整张 card 推出来的，键就只能是整张 card；按"看起来重要的那几个字段"挑，一定会漏。
+
+**别做的事**：别再为了省内存把键缩回 `appearanceOf`。真要省，去省缓存条目数（现在是 1 条），别省键的维度。
 
 ---
 

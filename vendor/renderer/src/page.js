@@ -393,8 +393,11 @@ export async function mount(root, data) {
     motifs: card.motifs,
     link: card.link,
   });
-  // 首屏这张是现建的，把外观签名登记给舞台，切走再切回同一套外观时能直接换回来
-  stage.note?.(appearanceOf(currentCard));
+  // 舞台的"回切缓存"按这张卡的**全部内容**做键，不只是外观。
+  // 只按外观做键会把文案、称呼、落款一起缓存掉：改一个字就换回上一版旧卡，
+  // 于是「填了名字内页没变」——这是真的踩过，别再改回去（§6.20）。
+  const keyOf = (card) => JSON.stringify(card);
+  stage.note?.(keyOf(currentCard));
 
   function signatureFor(card, previous) {
     if (!card.signature) return undefined;
@@ -462,7 +465,7 @@ export async function mount(root, data) {
     currentCard = nextCard;
     defs[0] = nextDef;
     describe();
-    stage.replace(0, nextDef, appearanceOf(nextCard));
+    stage.replace(0, nextDef, keyOf(nextCard));
   };
 
   return stage;
