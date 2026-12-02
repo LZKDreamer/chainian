@@ -70,6 +70,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .live-preview__title-row h1{margin:0;font-family:var(--serif);font-size:14px;font-weight:400;letter-spacing:.12em}
 .live-preview__live{display:inline-flex;align-items:center;gap:5px;color:#a47b83;font-size:9px;letter-spacing:.04em}
 .live-preview__live i{width:5px;height:5px;border-radius:50%;background:#df7980;box-shadow:0 0 8px rgba(215,91,112,.35)}
+html[data-preview-state="loading"] .live-preview__live i{background:#c9a87c;box-shadow:none;animation:previewDot 1.5s ease-in-out infinite}
+html[data-preview-state="static"] .live-preview__live i{background:#c08c5f;box-shadow:none}
 .live-preview__actions{display:flex;align-items:center;gap:10px}
 .live-preview__replay{display:flex;align-items:center;gap:6px;border:1px solid rgba(193,106,119,.3);border-radius:8px;padding:7px 10px;background:#fff8f4;color:var(--accent-ink);font-size:10px;letter-spacing:.03em;transition:background .18s,border-color .18s}
 .live-preview__replay:hover{background:#f9e9e7;border-color:rgba(193,106,119,.48)}
@@ -78,16 +80,48 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .live-preview__scene::before{position:absolute;inset:0;z-index:-1;content:"";opacity:.17;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E")}
 /* 预览就是舞台本身：铺满整块画布，不再套手机壳 */
 .live-preview__device{position:relative;z-index:1;display:block;flex:none;width:100%;height:100%;overflow:hidden;border:0;border-radius:0;background:#faf6ee}
-.live-preview__device iframe{position:absolute;inset:0;width:100%;height:100%;display:block;border:0;background:#faf6ee}
-.live-preview__loading,.live-preview__error{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(ellipse at 50% 42%,#fff8ef,#f0deda);color:#704955;font-family:var(--serif);font-size:13px;letter-spacing:.08em;transition:opacity .3s}
-.live-preview__loading[hidden],.live-preview__error[hidden]{display:none}
-.live-preview__spinner{width:27px;height:27px;border:1px solid rgba(150,93,102,.22);border-top-color:var(--accent);border-radius:50%;animation:preview-spin 1s linear infinite}
-.live-preview__error{background:linear-gradient(145deg,#fff7ef,#edd9d7);text-align:center;padding:20px}
-.live-preview__error>span:first-child{color:#c08c5f;font-size:27px}
-.live-preview__error strong{font-size:15px;font-weight:400}
-.live-preview__error>span:nth-of-type(2){font-family:var(--sans);font-size:11px;letter-spacing:0;color:rgba(36,27,20,.58)}
-.live-preview__error button{margin-top:4px;border:1px solid rgba(36,27,20,.2);border-radius:7px;padding:8px 14px;background:rgba(255,255,255,.3);font-family:var(--sans);font-size:11px}
-@keyframes preview-spin{to{transform:rotate(360deg)}}
+.live-preview__device iframe{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;border:0;background:#faf6ee;opacity:0;visibility:hidden;transition:opacity .34s ease,visibility .34s}
+.live-preview__device.is-live iframe{opacity:1;visibility:visible}
+
+/* 静态封面：秒开的那张卡，也是 3D 不可用时的兜底。
+   尺寸按卡片 5:7 排，和立体预览里那张卡尽量对齐，接上时不跳。 */
+.live-preview__poster{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:18px;
+  background:radial-gradient(ellipse 56% 62% at 50% 48%,rgba(224,160,157,.23),transparent 72%),radial-gradient(ellipse at 50% 115%,rgba(191,145,105,.15),transparent 54%),linear-gradient(155deg,#f8ebe6,#f3e3df 69%,#f8eee8);
+  opacity:1;transition:opacity .34s ease,visibility .34s}
+.live-preview__device.is-live .live-preview__poster{opacity:0;visibility:hidden;pointer-events:none}
+/* 封面按 5:7、内页按 3:2 排，尺寸同时受宽高约束；和立体预览里那张卡尽量对齐 */
+.live-preview__poster-card{position:relative;width:min(66%,320px);width:min(calc(100cqw - 36px),calc((100cqh - 36px) * 5 / 7));aspect-ratio:5/7;container-type:inline-size}
+.live-preview__poster-card.is-inside{width:100%;width:min(calc(100cqw - 36px),calc((100cqh - 36px) * 3 / 2));aspect-ratio:3/2}
+.live-preview__poster img{display:block;width:100%;height:100%;object-fit:cover;border-radius:5px;
+  box-shadow:0 26px 46px -28px rgba(82,55,43,.62),0 2px 5px -2px rgba(82,55,43,.24);opacity:0;
+  transition:opacity .32s ease;background:linear-gradient(150deg,#f6ecdc,#efe4d2)}
+.live-preview__poster.is-painted img{opacity:1}
+/* 静态内页：称呼 / 正文 / 落款叠在右页信纸上（只在这个降级视图里出现） */
+.live-preview__poster-letter{position:absolute;left:56%;right:8%;top:30%;bottom:26%;display:flex;flex-direction:column;justify-content:center;gap:2.2cqw;overflow:hidden;color:#3d2a1c;font-family:'Kaiti SC','STKaiti','KaiTi','楷体',var(--serif);text-align:center;line-height:1.5;pointer-events:none}
+.live-preview__poster-letter[hidden]{display:none}
+.live-preview__poster-letter span{display:block}
+.live-preview__poster-to{font-size:12px;font-size:clamp(10px,3.1cqw,16px);letter-spacing:.06em}
+.live-preview__poster-msg{font-size:12px;font-size:clamp(10px,3.2cqw,17px);white-space:pre-wrap;word-break:break-word}
+.live-preview__poster-from{font-size:10px;font-size:clamp(9px,2.8cqw,14px);opacity:.82}
+/* 图片没到之前先给一块纸色，别让预览区空着 */
+.live-preview__poster::before{content:'';position:absolute;width:min(66%,320px);aspect-ratio:5/7;border-radius:5px;
+  background:linear-gradient(150deg,#f8f0e2,#efe4d2 58%,#e9ddc9);box-shadow:0 20px 40px -30px rgba(82,55,43,.5);opacity:.9}
+.live-preview__poster.is-painted::before,.live-preview__device.is-live .live-preview__poster::before{display:none}
+
+.live-preview__loading{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(ellipse at 50% 42%,#fff8ef,#f0deda);color:#704955;font-family:var(--serif);font-size:13px;letter-spacing:.08em;transition:opacity .3s}
+.live-preview__loading[hidden]{display:none}
+
+/* 立体预览失败时贴在底部的一条提示：能编辑、能分享，只是先看静态封面 */
+.live-preview__notice{position:absolute;z-index:5;left:50%;bottom:14px;transform:translateX(-50%);display:flex;width:max-content;max-width:calc(100% - 24px);align-items:center;gap:8px;padding:7px 9px 7px 13px;border:1px solid rgba(150,96,74,.22);border-radius:999px;background:rgba(255,251,244,.94);box-shadow:0 10px 24px -18px rgba(74,52,30,.7);color:#6b4a34;font-size:10.5px;letter-spacing:.02em;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.live-preview__notice[hidden]{display:none}
+.live-preview__notice-icon{color:#c08c5f;font-size:12px}
+.live-preview__notice-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-preview__notice-retry{flex:none;border:0;border-radius:999px;padding:5px 10px;background:rgba(143,47,36,.08);color:#8f2f24;font-size:10px;letter-spacing:.04em}
+.live-preview__notice-retry:hover{background:rgba(143,47,36,.14)}
+@media(max-width:560px){
+  .live-preview__notice{bottom:10px;gap:6px;padding:6px 7px 6px 10px;font-size:9.5px}
+  .live-preview__notice-retry{padding:5px 8px;font-size:9.5px}
+}
 
 .inspector{display:flex;min-height:0;flex-direction:column;background:rgba(255,255,255,.52);border-left:1px solid var(--line)}
 .inspector__head{padding:18px 16px 10px;flex:none}
@@ -303,90 +337,12 @@ body.is-packaging .live-preview__replay{display:none}
   .poster-frame{width:min(100%,220px)}
 }
 
-/* ---------------------------------------------------------------- 启动页
-   预览就绪之前挡住整个制作台。视觉语言和播放器的火漆信封一致（同一套纸色、同一颗蜡），
-   但只用 transform / opacity 做动效——它和预览里的 WebGL 抢的是同一块 GPU。 */
-.boot{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:32px;
-  background:
-    radial-gradient(118% 86% at 50% 38%,#fbf6ec 0%,#f5edde 52%,#ebdfc9 100%);
-  opacity:1;transition:opacity .5s ease,visibility .5s}
-.boot::after{content:'';position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(112% 78% at 50% 50%,transparent 54%,rgba(96,72,46,.14) 100%)}
-.boot.is-going{opacity:0;visibility:hidden;pointer-events:none}
-.boot[hidden]{display:none}
-body.is-booting{overflow:hidden}
-
-.boot__stage{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;
-  transform:translateY(-1.5vh);animation:bootIn .8s cubic-bezier(.16,1,.3,1) both}
-@keyframes bootIn{from{opacity:0;transform:translateY(calc(-1.5vh + 10px))}to{opacity:1;transform:translateY(-1.5vh)}}
-
-
-/* 信封：和播放器同一套画法，去掉拆封交互，只留「它在呼吸」 */
-.boot__env{position:relative;width:min(40vw,136px);aspect-ratio:5/6.6;
-  margin:0 0 clamp(26px,5vh,44px);animation:bootFloat 5.6s ease-in-out infinite}
-@keyframes bootFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-.35deg)}}
-.boot__shadow{position:absolute;left:7%;right:7%;bottom:-10%;height:13%;border-radius:50%;
-  background:radial-gradient(closest-side,rgba(90,66,42,.28),transparent 78%);filter:blur(5px);
-  animation:bootShadow 5.6s ease-in-out infinite}
-@keyframes bootShadow{0%,100%{opacity:.9;transform:scale(1)}50%{opacity:.62;transform:scale(.94)}}
-.boot__body{position:absolute;inset:0;border-radius:3px;
-  background:linear-gradient(158deg,#fdf9ef 0%,#f7f0e1 46%,#eee3cd 100%);
-  box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 24px 42px -22px rgba(74,52,30,.62),
-    0 3px 6px -3px rgba(74,52,30,.22)}
-.boot__crease{position:absolute;inset:0;width:100%;height:100%;z-index:5;
-  fill:none;stroke:rgba(122,98,68,.24);stroke-width:.7;vector-effect:non-scaling-stroke}
-.boot__flap{position:absolute;left:0;right:0;top:0;height:56%;z-index:4;
-  background:linear-gradient(178deg,#fffcf4 0%,#fbf5e7 58%,#f2e8d3 100%);
-  clip-path:polygon(0 0,100% 0,50% 100%);
-  filter:drop-shadow(0 6px 9px rgba(96,70,42,.2))}
-.boot__flap::after{content:'';position:absolute;inset:0;
-  background:linear-gradient(102deg,rgba(255,255,255,.5) 0%,transparent 36%,transparent 64%,rgba(120,96,66,.06) 100%)}
-.boot__seal{position:absolute;left:50%;top:56%;z-index:6;display:grid;place-items:center;
-  width:34%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
-  background:radial-gradient(58% 54% at 36% 28%,#c9573f 0%,#ac4030 34%,#8a2a1d 62%,#6b1d14 86%,#571610 100%);
-  box-shadow:0 9px 17px -8px rgba(66,18,10,.72),0 2px 3px rgba(66,18,10,.2);
-  animation:bootSeal 3.4s ease-in-out infinite}
-@keyframes bootSeal{0%,100%{transform:translate(-50%,-50%) scale(1)}52%{transform:translate(-50%,-50%) scale(1.05)}}
-.boot__seal::before{content:'';position:absolute;inset:0;border-radius:50%;
-  background:radial-gradient(34% 26% at 32% 22%,rgba(255,236,224,.5) 0%,rgba(255,236,224,.1) 58%,transparent 74%);
-  animation:bootWax 3.4s ease-in-out infinite}
-@keyframes bootWax{0%,100%{opacity:.55}52%{opacity:.95}}
-.boot__seal::after{content:'';position:absolute;inset:9%;border-radius:50%;
-  border:1.5px solid rgba(255,199,172,.3);box-shadow:0 1px 1px rgba(255,214,196,.26)}
-.boot__seal b{position:relative;font-family:var(--serif);font-weight:400;line-height:1;
-  font-size:clamp(13px,3.6vw,16px);letter-spacing:.04em;color:rgba(255,228,211,.9)}
-
-.boot__title{margin:0 0 10px;font-family:var(--serif);font-size:clamp(23px,6.4vw,28px);
-  font-weight:400;letter-spacing:.34em;text-indent:.34em;color:var(--ink)}
-.boot__line{margin:0;font-size:12.5px;letter-spacing:.18em;color:rgba(88,64,46,.62)}
-
-.boot__dots{display:flex;gap:7px;margin:clamp(22px,4.2vh,32px) 0 0}
-.boot__dots i{width:5px;height:5px;border-radius:50%;background:rgba(140,104,74,.55);
-  animation:bootDot 1.5s ease-in-out infinite}
-.boot__dots i:nth-child(2){animation-delay:.16s}
-.boot__dots i:nth-child(3){animation-delay:.32s}
-@keyframes bootDot{0%,100%{opacity:.26;transform:scale(.82)}42%{opacity:1;transform:scale(1)}}
-
-/* 失败：把人留在启动页上，别把人扔进一个空工作台。
-   那句「马上就好」这时候只会显得敷衍，换成失败文案，别两句话叠在一起。 */
-.boot.is-failed .boot__dots{display:none}
-.boot.is-failed .boot__line{display:none}
-.boot__fail[hidden]{display:none}
-.boot__fail-title{margin:clamp(22px,4vh,30px) 0 7px;font-family:var(--serif);font-size:15px;
-  font-weight:400;letter-spacing:.16em;color:var(--ink)}
-.boot__fail-line{margin:0 0 16px;font-size:12px;letter-spacing:.1em;color:rgba(88,64,46,.6)}
-.boot__retry{border:1px solid rgba(150,96,74,.34);border-radius:999px;padding:9px 22px;
-  background:rgba(255,251,244,.92);color:#6b4a34;font-family:inherit;font-size:12px;
-  letter-spacing:.12em;cursor:pointer;transition:background .2s,border-color .2s}
-.boot__retry:hover{background:#fff8f0;border-color:rgba(150,96,74,.5)}
-.boot.is-failed .boot__env{animation:bootFloat 5.6s ease-in-out infinite,bootDull .6s ease both}
-@keyframes bootDull{to{opacity:.55;filter:saturate(.7)}}
-
 /* 预览框里的重载提示（只在「重播开场」时出现）：三点呼吸，不再有转圈和「正在点亮」 */
 .live-preview__loading{background:radial-gradient(ellipse at 50% 42%,#fff8ef,#f1e1dd)}
 .live-preview__dots{display:flex;gap:7px}
 .live-preview__dots i{width:5px;height:5px;border-radius:50%;background:rgba(150,93,102,.55);
-  animation:bootDot 1.5s ease-in-out infinite}
+  animation:previewDot 1.5s ease-in-out infinite}
 .live-preview__dots i:nth-child(2){animation-delay:.16s}
 .live-preview__dots i:nth-child(3){animation-delay:.32s}
+@keyframes previewDot{0%,100%{opacity:.26;transform:scale(.82)}42%{opacity:1;transform:scale(1)}}
 .live-preview__loading-text{font-size:11px;letter-spacing:.16em;color:rgba(110,73,85,.62)}

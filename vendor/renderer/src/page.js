@@ -26,11 +26,21 @@ function notifyParentPreview(status) {
 
 const AMOUNT = { details: 0.12, darks: 0.15, colour: 0.3 };
 
-function imageOf(src) {
+// 图片必须带超时：网络卡住时 onload / onerror 可能永远不来，
+// 整张卡的 onReady 就跟着永远不来——制作台只会一直停在加载页。
+function imageOf(src, timeout = 12000) {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('The picture could not be read'));
+    let timer = 0;
+    const finish = (fn, value) => {
+      clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+      fn(value);
+    };
+    timer = setTimeout(() => finish(reject, new Error('The picture took too long')), timeout);
+    image.onload = () => finish(resolve, image);
+    image.onerror = () => finish(reject, new Error('The picture could not be read'));
     image.src = src;
   });
 }
@@ -252,36 +262,57 @@ export async function mount(root, data) {
 
   // without WebGL (or if anything goes wrong), the card still arrives: its picture and its letter
   let failed = false;
-  const fail = () => {
+  const fallbackOf = (card) => {
+    const fall = $('.gc-fallback');
+    if (!fall) return;
+    const img = fall.querySelector('img');
+    const letter = fall.querySelector('.gc-letter');
+    if (img && card.image) {
+      img.src = card.image;
+      img.alt = card.alt || '';
+    }
+    if (letter) letter.textContent = card.message || '';
+    fall.hidden = false;
+  };
+  const fail = (card = cards[0] || {}) => {
     if (failed) return;
     failed = true;
     notifyParentPreview('failed');
     root.dataset.failed = '';
-    const card = cards[0] || {};
-    const fall = $('.gc-fallback');
-    fall.hidden = false;
-    fall.querySelector('img').src = card.image || '';
-    fall.querySelector('img').alt = card.alt || '';
-    fall.querySelector('.gc-letter').textContent = card.message || '';
+    fallbackOf(card);
   };
 
+  // 图片、字体、纹理任何一步出事，都还能退回到「一张平面卡」。
+  // 返回一个和 stage 形状一致的对象，播放器的 updateCard / setOpen 不会因此报错，
+  // 制作台也能继续改文案（静态卡会跟着换图换字）。
+  const fallbackStage = () => ({
+    updateCard(nextData) {
+      const card = nextData?.cards?.[0];
+      if (card) fallbackOf(card);
+    },
+    go() {}, goTo() {}, setOpen() {}, toggleOpen() {}, turnTo() {}, replace() {}, dispose() {}
+  });
+
+  let images;
   let defs;
+  let currentImage = null;
   try {
-    const images = await Promise.all(cards.map((c) => imageOf(c.image)));
-    try {
-      // the sample text matters: with a unicode-range subset (the Chinese hand) the browser only
-      // fetches the faces that cover what is actually going to be written
-      const sample = cards.map((c) => c.message || '').join('');
-      await document.fonts.load(`500 48px ${HAND}`, sample || 'A中');
-    } catch {
-      // the letter still draws, in whatever hand the device has
-    }
+    const timeout = window.__EMBED ? 8000 : 15000;
+    images = await Promise.all(cards.map((c) => imageOf(c.image, timeout)));
+    currentImage = images[0] || null;
     defs = cards.map((c, i) => defOf(c, i, images[i]));
   } catch (err) {
     console.error(err);
     fail();
-    return null;
+    return fallbackStage();
   }
+
+  // 字体的采样文本很重要：中文字体按 unicode-range 分片，浏览器只会拉正文真正用到的那几片。
+  // 但**不阻塞首屏**：封面先出来，字体在后台加载；加载完再原位换一次纹理。
+  const sample = cards.map((c) => c.message || '').join('');
+  const fontReady = document.fonts
+    ? document.fonts.load(`500 48px ${HAND}`, sample || 'A中').then(() => true, () => false)
+    : Promise.resolve(false);
 
   const state = { index: 0, open: false, side: 'front', touched: false };
   const describe = () => {
@@ -358,6 +389,28 @@ export async function mount(root, data) {
     onProgress: () => {},
     onFail: fail,
   });
+
+  // 封面不等字体：手写体晚到时只原位换一次纹理（不翻页、不改开合状态）。
+  // 这样首屏不会被 3–6 片中文字体的下载拖住，字最终还是手写体。
+  // 只检查内嵌的 GCHand：字体栈里还有系统楷体，用整个 HAND 检查会在 webfont 没到时就返回 true。
+  let fontApplied = !document.fonts || document.fonts.check("500 48px 'GCHand'", sample || 'A中');
+  if (!fontApplied) {
+    fontReady.then((ok) => {
+      if (!ok || failed || !stage) return;
+      const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
+      idle(() => {
+        if (failed || !stage) return;
+        try {
+          const card = currentCard || cards[0];
+          const def = defOf(card, 0, currentImage);
+          defs[0] = def;
+          stage.replace(0, def, keyOf(card));
+        } catch (err) {
+          console.warn(err);
+        }
+      });
+    });
+  }
 
   openBtn.addEventListener('click', () => stage.toggleOpen());
   if (page.turnOver === false) turnBtn.hidden = true;
@@ -442,14 +495,17 @@ export async function mount(root, data) {
 
     let nextDef;
     if (appearanceChanged) {
-      const image = await imageOf(nextCard.image);
+      let image;
       try {
-        const sample = nextCard.message || '';
-        await document.fonts.load(`500 48px ${HAND}`, sample || 'A中');
-      } catch {
-        // Keep using the available system hand if the embedded face is unavailable.
+        image = await imageOf(nextCard.image, window.__EMBED ? 8000 : 15000);
+      } catch (err) {
+        // 换封面时图片没拿到就保留旧卡，不要让一次网络抖动把预览整个打空
+        console.warn(err);
+        return;
       }
+      // 字体不在更新路径上等：先换图，字体晚到由上面的 onReady 分支统一补。
       if (ticket !== updateTicket) return;
+      currentImage = image;
       nextDef = defOf(nextCard, 0, image);
     } else {
       const previous = defs[0];

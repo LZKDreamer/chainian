@@ -1,40 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-preview-state="loading">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f7f1e4'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%238f2f24'/%3E%3C/svg%3E">
 <title>拆念 · 电子贺卡生成器</title>
+<!--@@PRELOAD@@-->
 <style>/*@@STYLE@@*/</style>
 </head>
-<body class="is-booting">
-
-<!-- 启动页：预览没就绪之前挡在这儿，别让人看见半成品界面。文案别写「加载中」——
-     这里等的是机器，写给人的话就该说人话。失败也在这儿收口（.is-failed）。 -->
-<div class="boot" id="boot" role="status" aria-live="polite">
-  <div class="boot__stage">
-    <div class="boot__env" aria-hidden="true">
-      <span class="boot__shadow"></span>
-      <span class="boot__body"></span>
-      <svg class="boot__crease" viewBox="0 0 100 132" preserveAspectRatio="none">
-        <path d="M0 0 L50 56" />
-        <path d="M100 0 L50 56" />
-        <path d="M0 132 L50 74" />
-        <path d="M100 132 L50 74" />
-      </svg>
-      <span class="boot__flap"></span>
-      <span class="boot__seal"><b>启</b></span>
-    </div>
-    <h1 class="boot__title">拆念</h1>
-    <p class="boot__line" id="bootLine">把心意折好，马上就好</p>
-    <p class="boot__dots" aria-hidden="true"><i></i><i></i><i></i></p>
-    <div class="boot__fail" id="bootFail" hidden>
-      <p class="boot__fail-title">这封信没点亮</p>
-      <p class="boot__fail-line">信号好像走神了，再点一次试试。</p>
-      <button class="boot__retry" id="bootRetry" type="button">再试一次</button>
-    </div>
-  </div>
-</div>
+<body>
 
 <header class="top">
   <div class="brand"><span>拆念</span><em>电子贺卡</em></div>
@@ -72,7 +46,7 @@
           <span class="live-preview__eyebrow">拆念 · 电子贺卡</span>
           <div class="live-preview__title-row">
             <h1 id="previewTitle">封面预览</h1>
-            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status"></span></span>
+            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status">正在准备立体预览</span></span>
           </div>
         </div>
         <div class="live-preview__actions">
@@ -83,18 +57,28 @@
       </header>
 
       <div class="live-preview__scene" id="previewScene">
-        <div class="live-preview__device" id="previewDevice">
+        <div class="live-preview__device" id="previewDevice" data-preview-state="loading">
+          <!-- 静态封面：先让人看见这张卡，立体预览在后台接上。
+               它同时是 3D 不可用时的兜底，不再让首屏卡在启动页上。 -->
+          <div class="live-preview__poster" id="previewPoster" aria-hidden="true">
+            <div class="live-preview__poster-card" id="previewPosterCard">
+              <img id="previewPosterImg" alt="" decoding="async" fetchpriority="high">
+              <!-- 静态内页预览时，把称呼 / 正文 / 落款叠到右页信纸上；
+                   3D 接上后整层隐藏，不影响真实卡片。 -->
+              <div class="live-preview__poster-letter" id="previewPosterLetter" hidden></div>
+            </div>
+          </div>
           <iframe id="cardPreviewFrame" title="互动生日贺卡，可点击火漆开启并翻动卡片" allow="autoplay"></iframe>
-          <!-- 只在「重播开场」这类用户主动重载时露面；首屏由启动页挡着，看不到它 -->
-          <div class="live-preview__loading" id="previewLoading" role="status">
+          <!-- 只在「重播开场」这类用户主动重载时露面 -->
+          <div class="live-preview__loading" id="previewLoading" role="status" hidden>
             <span class="live-preview__dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="live-preview__loading-text" id="previewLoadingText">正在重新装封</span>
           </div>
-          <div class="live-preview__error" id="previewError" hidden>
-            <span aria-hidden="true">✦</span>
-            <strong>预览暂时没有载入</strong>
-            <span>重播一次，重新准备贺卡场景。</span>
-            <button type="button" id="retryPreview">重新载入</button>
+          <!-- 立体预览失败 / 超时：留在画面上说清楚，不挡编辑和分享 -->
+          <div class="live-preview__notice" id="previewNotice" role="status" hidden>
+            <span class="live-preview__notice-icon" aria-hidden="true">✦</span>
+            <span class="live-preview__notice-text" id="previewNoticeText">立体预览不可用，已显示静态封面</span>
+            <button class="live-preview__notice-retry" id="retryPreview" type="button" aria-label="重试立体预览">重试</button>
           </div>
         </div>
       </div>

@@ -24,15 +24,15 @@
 | 介绍 | 品牌名 2026-12-01 由「纸间」改为「拆念」 |
 | 制作台上线形态 | ✅ 双形态：`dist/site/maker.html`（手机可用）+ `dist/maker.html`（离线单文件） |
 | 手机端预览性能 | ✅ 已优化：制作台首屏 6.2MB→268KB、切封面阻塞 3s+→0.5–1.3s（§6.18） |
-| 首屏启动页 / 封面直出 | ✅ 预览就绪前挡一张启动页；封面 Tab 直接给 3D 卡，拆封仪式收进「重播开场」（§6.19） |
+| 首屏 / 封面直出 | ✅ 不再挡启动页：静态封面先出（中位 0.6s），3D 在后台接上；WebGL 不可用、引擎 404、旧引擎缓存都能降级到静态封面继续编辑（§6.19、§6.22） |
 | 文字面板：称呼 / 正文 / 落款 | ✅ 已修：回切缓存的键改成整张卡，填了立刻印到内页（§6.20） |
 | 代码仓库 / 分支 | ✅ `https://github.com/LZKDreamer/chainian.git`；`main = 828a696`（初始提交），本轮全部改动在 `perf/preview-speed = 2f83797`（**已推送、未合并**）。接手先切到这个分支；推不动见 §6.21 |
 | 域名 / HTTPS | ✅ 2026-12-01 19:40 实测：CNAME → `bad58ce84d7b8143.vercel-dns-017.com`，首页 / maker / engine / 字体全部 200，证书正常 |
-| 线上版本 | 🟡 线上还是 18:46 那次部署，本轮改动只在本地 `dist/site`，重新部署后才会生效（§10.7） |
+| 线上版本 | 🟡 2026-12-02 的首屏修复只在本地 `dist/site`，重新部署后才会生效（§10.7） |
 | 照片模式 | ⛔ 未做，且**纯前端做不了**（见 §5） |
 | 访问统计 / 已读回执 | ⛔ 未做，需要后端 |
 
-**接手第一件事**：确认 `node build/build.mjs` 能跑通，然后看 §8 的四条验收命令。
+**接手第一件事**：确认 `node build/build.mjs` 能跑通，然后看 §8 的验收命令（首屏改动先跑 `node tools/accept.mjs`）。
 
 > **底座地址存在 `build/base.txt`**，构建时读它。裸跑不会再丢域名（以前会冲回 html2.link 占位地址，产物看起来正常但扫码打不开）。要换域名：`CARD_BASE="https://新域名/" node build/build.mjs`，带一次就会被记住。日志最后一行永远打印当前底座地址，扫一眼即可。
 
@@ -148,7 +148,7 @@ cd vendor/renderer && npm install && \
 | `src/player/player.js` | 解码 → 组装 card-data → 火漆交互 → 音乐盒 | 中 |
 | `src/maker/maker.html` | 生成器骨架 + 四个注入点 | 中 |
 | `src/maker/maker.js` | 表单状态、预览、二维码、分享图、存档 | 高 |
-| `src/maker/preview.js` | 预览的装载与同步：有 `MAKER_EMBED_URL` 就 `iframe src`（线上），否则 `srcdoc` 注入 `__CARD_PAYLOAD_HASH / __EMBED`（离线）；`postMessage` 发 `card-update` / `preview-view`（含 `compact`） | 中 |
+| `src/maker/preview.js` | 预览的装载与同步：有 `MAKER_EMBED_URL` 就 `iframe src`（线上），否则 `srcdoc` 注入 `__CARD_PAYLOAD_HASH / __EMBED`（离线）；`postMessage` 发 `card-update` / `preview-view`（含 `compact`）；**同源探针 + 12 秒降级 + 旧引擎兼容**（§6.22） | 高 |
 | `src/maker/maker.css` | 生成器样式 | 中 |
 | `vendor/renderer/` | 3D 引擎 fork（`src/*.js` 才是源码） | 低，改动见 §7 |
 | `build/build.mjs` | 打包两份产物 | 低 |
@@ -273,10 +273,10 @@ cd vendor/renderer && npm install && \
 | 生僻字触发 | +0.95MB | 名字里出现 GB2312 二级字才会下 l2 那一片 |
 | 内页图 | ≈ 70–160KB / 张 | 1536×1024 WEBP q74；七张合计约 710KB。现在建卡时就取，开卡不再等待 |
 | 二维码上限 | 内容 ≈ 3KB | 大约 200 汉字就到底了，别指望塞图片 |
-| `dist/site/maker.html`（线上） | 128KB | 不内嵌播放器：预览 iframe 指向 `/index.html`，缩略图 51KB、字体 17 片都走外链与缓存 |
+| `dist/site/maker.html`（线上） | 145KB | 不内嵌播放器：预览 iframe 指向 `/index.html`，缩略图 51KB、字体 17 片都走外链与缓存 |
 | `dist/maker.html`（离线） | 5.9MB | 字体+封面+七张内页+引擎全内嵌，故意这么大（双击打开、断网可用） |
-| 制作台首屏 | 268KB + 预览 iframe 1.8MB | 本地未压缩口径；上 CDN 后约 1.3MB。切封面从 3s+ 降到 0.5–1.3s（4 倍降速口径，§6.18） |
-| `dist/site` | 5.3MB / 45 文件 | 字体 2.8MB + 封面 976KB + 内页 704KB + 缩略图 72KB，都是按需下载 |
+| 制作台首屏 | 静态封面 ≈ 0.6s（4× CPU） | 先出 540px 中图，3D 在后台接；不再等引擎/字体。§6.22 的 `accept.mjs` 会断言 |
+| `dist/site` | 5.8MB / 53 文件 | 字体 2.8MB + 封面 976KB + 内页 704KB + 缩略图 72KB + 静态封面 460KB，都是按需下载 |
 | 引擎单帧预算 | 手机 60fps 没问题 | 场景很简单（几张平面 + 一个 shader 光效） |
 
 **照片做不了不是偷懒**：一张 200×280 的缩略图压到 4KB 都很难看，而二维码上限 3KB。要做照片必须上后端（§9）。
@@ -448,24 +448,25 @@ cd vendor/renderer && npm install && \
 
 ---
 
-### 6.19 首屏别让人看半成品：一张启动页 + 封面直出（2026-12-01）
+### 6.19 首屏：从「启动页挡路」改成「静态封面先出」（2026-12-01 初版 → 2026-12-02 重做）
 
-**症状**：打开制作台，预览框里先是一个转圈加「正在点亮这封信」，等两三秒才露出火漆信封，下面还挂着「轻触火漆，拆开这封信」——在手机上这几秒是纯白等，进了封面 Tab 看到的又是一封信而不是要编辑的那张卡。
+**初版做法（已废弃）**：预览 ready 之前用全屏启动页（`#boot` + `body.is-booting`）挡住整个制作台，45 秒无响应才报错「这封信没点亮 / 信号好像走神了」。这个方案把整台机器押在 3D 预览上：WebGL 不可用、引擎缓存新旧不匹配、字体/图片网络卡住，任何一种都会让人一直停在加载页，连编辑和分享都进不去（线上真实事故，见 §6.22）。
 
-**改法**（参考同类产品的启动页：居中图形 + 品牌名 + 一句文案 + 三个点）：
+**现在的做法**：
 
-- **启动页**（`src/maker/maker.html` 的 `#boot` + `maker.css` 的 `.boot-*`）：纸色背景 + 一只手封好的信封（封口折线、蜡封「启」在呼吸）+ 「拆念」+「把心意折好，马上就好」+ 三点。动效只用 `transform/opacity`——它和预览里的 WebGL 抢同一块 GPU，别在这里用 `filter: blur` 或大面积 `box-shadow` 动画。
-- **挡在门口**：`body.is-booting`（`overflow:hidden`）由 `maker.js` 的 `settleBoot()` 在预览 ready 后解掉；**最短停 1.1s**，否则桌面秒开时会一闪而过，像闪屏 bug。预览 12 秒仍未 ready 时只改成「卡片还在准备，请稍候」；45 秒无响应才报错。每次 iframe 加载带独立 `previewId`，旧 iframe 的迟到消息不能改变当前启动状态。
-- **失败也留在启动页**：`bootFailed()` 把 `.boot.is-failed` 打开——隐藏「马上就好」那句（两句话叠着很敷衍）、信封压暗、给一句「这封信没点亮 / 信号好像走神了」和「再试一次」。别把用户扔进一个空工作台。
+- **不挡门**：删掉 `#boot` / `body.is-booting` / `bootFailed()`，制作台一打开就是可操作的。
+- **静态封面先出**：`#previewPoster` + `MAKER_ART_PREVIEW`（线上 540px 中图，`<link rel=preload>`；离线复用已内嵌的缩略图）。封面图加载完才启动 3D（`startPreview()` 由 `markCoverReady()` 触发，另有 2 秒硬兜底），避免引擎解析和首屏抢主线程。切到纸张/文字时静态图换成 `assets/inside-art/*-spread.webp`，并把称呼/正文/落款叠到右页（`paintPosterLetter()`），WebGL 不可用时改字也能看见。
+- **3D 后台接上**：`preview.js` 等播放器 ready 后再延迟 520ms 交接（播放器卡片本身有 1.15s 入场，太早淡入会看见一大一小两张卡叠在一起），CSS 淡入 0.34s。
+- **失败降级**：WebGL 不可用 / 引擎 404 / 12 秒未就绪，都停在静态封面，画面上一条不挡操作的小提示「立体预览不可用，已显示静态封面 · 重试」。编辑、二维码、分享图全部照常。
 - **封面直出**：`player.js` 收到 `embed` 且没带 `ritual` 时走 `direct` 分支，直接 `reveal()`——不演火漆、不写提示。CSS 里 `body.is-embed .gc-hint{display:none}`、`.sound{display:none}` 把卡面上的浮件一起收掉。
 - **仪式降级成可选**：`preview.js` 的 `reload({ritual:true})` 才带 `ritual=1`（线上）或 `__EMBED_RITUAL`（srcdoc），这条路会完整演一遍拆封。入口两个：右上角「重播开场」、工艺面板里的「播放真实拆信效果」。
 - **预览里的比例**：没有信封和提示之后卡片可以占大些——`window.__GC_PERF.cardScale`（1.12）+ `page.lift`（0.12）只在内嵌预览生效，扫码打开的仍是原样。
 
 **别做的事**：
 
-1. 别把启动页做成假进度条。这里等的是引擎和字体，进度无从得知，编一个百分比只会被拆穿。
-2. 文案别写「加载中 / 正在加载 / Loading」。等的是机器，写给人的话要说人话。
-3. 别在启动页上用 `blur` / 大面积阴影动画——启动页正好压在最需要 CPU 的那两秒上。
+1. 别再把「预览 ready」当成进入制作台的前置条件。制作台的本职是编辑和交付，3D 只是预览的一种更好形态。
+2. 别用假进度条。这里等的是引擎和字体，进度无从得知，编一个百分比只会被拆穿。
+3. 别在首屏用 `blur` / 大面积阴影动画——它正好压在最需要 CPU 的那两秒上。
 4. `direct` 只在预览里开：收件人那条链接必须保留火漆开场（那是产品最有记忆点的动作，也是它唯一的"加载仪式"）。
 
 ---
@@ -521,13 +522,52 @@ curl --noproxy '*' --ssl-no-revoke -v "https://github.com/LZKDreamer/chainian.gi
 
 ---
 
+### 6.22 打开 maker.html 一直停在加载页，过一会「这封信没点亮」（2026-12-02）
+
+**线上症状**：`https://chainian.zaymino.com/maker.html` 打开后一直是首屏启动页，等一阵变成「这封信没点亮 / 信号好像走神了，再点一次试试」，进不去制作台。不是所有人都复现，清缓存 / 换设备有时又好了。
+
+**这次查到三个叠在一起的原因**：
+
+1. **首屏被 3D 预览一票否决。** §6.19 的启动页要等播放器发 `ready` 才放行；播放器 `createStage()` 一旦拿不到 WebGL（企业策略、GPU 黑名单、内存不足、部分 App 内置浏览器），会直接 `fail()`，父页面收到 `failed` 就永远停在失败页。制作台本身不需要 WebGL 才能编辑和交付。
+2. **新旧引擎缓存混跑，握手协议对不上。** `engine.js` 文件名不带哈希、浏览器缓存 7 天（Cloudflare `_headers` 甚至是 1 年 immutable）。这次的修复给 `preview-status` 加了 `previewId`，父页面只认带 id 的消息；老访客用缓存里的旧引擎，消息不带 id → 被丢弃 → 45 秒后报失败。**这正是「有的人能开、有的人打不开」的来源。**
+3. **字体/图片没有超时。** `page.js` 曾把 `document.fonts.load()` 和所有封面图 `await` 在 `onReady` 之前；网络卡住时 Promise 永远不 resolve，父页面只能等到 45 秒超时。
+
+**修复（已落地）**：
+
+| 位置 | 做法 |
+| --- | --- |
+| `src/maker/maker.html` / `maker.css` | 删掉 `#boot`、`body.is-booting` 和失败页；预览区加 `#previewPoster` 静态封面 + `#previewNotice` 非阻塞提示 |
+| `src/maker/maker.js` | 打开即渲染表单；`paintPoster()` 先出静态封面（当前主题 `MAKER_ART_PREVIEW`），图片就绪后再 `startPreview()` 启动 3D，另有 2 秒硬兜底；切封面/切纸张文字时同步换静态图 |
+| `src/maker/preview.js` | 三路就绪判定：① 新的 `preview-status` 消息（带 `previewId`）② 同源 iframe 的 `.gc[data-ready]` ③ iframe 里的 `window.__GC_STAGE`。旧引擎没有 id 也能靠 ②③ 接上。12 秒未就绪先降级静态封面（探针继续跑，晚到还能升级）；失败/超时都有「重试」 |
+| `vendor/renderer/src/page.js` | 图片加载加超时（embed 8s / 正常 15s）；字体不再阻塞 `onReady`，晚到时原位 `stage.replace()` 补一次；`fail()` 返回一个可 `updateCard` 的 `fallbackStage`，静态卡也能跟着改字 |
+| `vendor/renderer/src/index.js` | 整个 `mount` 包 try/catch，任何异常都 `data-failed` + 通知父页面，不让它等超时 |
+| `build/build.mjs` | 引擎输出 `engine-<内容哈希>.js`，`index.html` 引用它；同时保留 `engine.js` 给老缓存兜底。缓存规则：哈希引擎 1 年 immutable，`engine.js` 每次校验 |
+| 构建产物 | `assets/art-preview/*` 进入 `dist/site`，制作台用 540px 中图做静态封面（40–80KB），首屏不再等 880px 大图 |
+
+**验收**（本地静态服务，不需要线上）：
+
+```bash
+cd tools
+node accept.mjs        # 正常 / 无 WebGL / 旧引擎 / 引擎 404 / 慢网，五组断言
+node perf-check.mjs dist/site/maker.html   # 390×844 + 4× CPU：静态封面应 < 1s
+```
+
+**别做的事**：
+
+1. 别再让「3D 预览 ready」成为进入制作台的条件；静态封面也是预览。
+2. 别再给 `engine.js` 配一年 immutable；文件名不带哈希就只能短缓存，要长缓存就带哈希。
+3. 别再只靠 `postMessage` 判断 iframe 就绪；同源探针更可靠，也能兼容旧引擎。
+4. 别把字体加载放回 `onReady` 之前；中文字体分 17 片，首屏不该为它买单。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
 
 | 文件 | 改动 |
 | --- | --- |
-| `src/page.js` | `HAND` 字体栈加 `GCHand` + 楷体回退；`document.fonts.load` 带样本文本；卡片定义和增量更新透传 `recipient`、`sender`、`motifTheme`、`insideArt`、`paperTint`；mount 开头读 `window.__GC_PERF` 并 `setLong()`；**回切缓存的键用 `keyOf(card) = JSON.stringify(card)` 整张卡**，首屏 `stage.note()` 登记、`stage.replace()` 传同一个键（§6.20，别退回 `appearanceOf`） |
+| `src/page.js` | `HAND` 字体栈加 `GCHand` + 楷体回退；`document.fonts.load` 带样本文本但**不阻塞首屏**（晚到 `replace()` 补）；图片加载带超时；`fail()` 返回可更新的 `fallbackStage`；卡片定义和增量更新透传 `recipient`、`sender`、`motifTheme`、`insideArt`、`paperTint`；mount 开头读 `window.__GC_PERF` 并 `setLong()`；**回切缓存的键用 `keyOf(card) = JSON.stringify(card)` 整张卡**，首屏 `stage.note()` 登记、`stage.replace()` 传同一个键（§6.20，别退回 `appearanceOf`） |
 | `src/faces.js` | CJK 行距 1.34；先缩字号再断行；标点不落行首；内页插画/称呼/落款绘制；`tintPaper()` 换纸时染内页纸底 |
 | `src/stage.js` | `setClearColor(0xfaf6ee)`，把纯白舞台换成暖纸色；`replace()` 先建后拆 + 程序锚队列 + `spare` 回切缓存；`rest()/wake()` 在不可见时停 rAF；读 `window.__GC_PERF` 决定 DPR 上限与 MSAA |
 | `src/studio.js` | `LONG` 从常量改成 `setLong()/getLong()`，让预览能按更小的长边出图（`page.js` 在 mount 时调用） |
@@ -557,6 +597,7 @@ node shot-player.mjs sample-payload.txt out --seal   # 走完整流程，检查�
 node shot-maker.mjs out  # 生成器（离线单文件）：桌面预览（切「文字」后卡片应自动拆开）+ 390px 手机整页
 node shot-web.mjs out    # 生成器（线上版）：预览 iframe 走 src，切封面 / 切回上一个 / 分享态各截一张
 node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预览是不是完整的卡（§6.17）
+node accept.mjs          # 首屏五组断言：正常 / 无 WebGL / 旧引擎 / 引擎 404 / 慢网（§6.22）
 node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
 node serve.mjs           # 本地起服务，打印局域网地址 + 二维码，手机同 Wi-Fi 扫开 /maker.html
 ```
@@ -571,6 +612,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 - [ ] 火漆能点开，蜡裂 → 封舌翻 → 卡片出现，中间没有"空白信封"停留
 - [ ] 卡片能翻开，中文是手写体，断行没有从词中间切
 - [ ] 收件人、祝福正文和落款一起出现在内页信纸上，背面不再承载落款
+- [ ] 生成器首屏：打开就看见封面 / 表单，3D 随后接上；把 Chrome 的 WebGL 关掉再开一次，应停在静态封面 + 提示，仍能编辑和分享（验 6.22）
 - [ ] 生成器改文案 → 预览真的变了（验 6.1）
 - [ ] 「文字」面板填称呼 / 正文 / 落款，信纸抬头和正文下方都跟着变（验 6.20；回切缓存的键写错时这里填了没反应，输入框也别预填人名当默认值）
 - [ ] 纸张六个选项逐个点一遍：浅色纸要看到左页、信纸、衬边一起变色；深夜蓝卡纸只换衬边和封底，内页仍是浅纸（验 6.16）
@@ -588,7 +630,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 
 ### P0（上线前必须）
 
-1. **把本地这套重新部署上线**（§10.7）。域名和 HTTPS 已经通了，但线上跑的是 18:46 的旧构建——本轮「预览去手机壳 / 分享面板精简 / 手机分享页预览 / 性能六项 / 启动页与封面直出 / 文字面板修复」全都还没上线。代码在 `perf/preview-speed` 分支（已推送、未合并 `main`），部署前先确认取的是这个分支跑出来的 `dist/site`。
+1. **把本地这套重新部署上线**（§10.7）。线上目前能打开，但 2026-12-02 的「静态封面先出 + 引擎哈希 + 旧引擎兼容 + 无 WebGL 降级」还在本地 `dist/site`；不重新部署，老访客缓存过期前仍可能复现「这封信没点亮」。部署前先跑 `node build/build.mjs` 和 `cd tools && node accept.mjs`。
 2. **微信真机验证**：微信对未备案域名有拦截和中间页风险。先用真机在微信里打开一次，再谈卖。
 3. **决定 maker.html 要不要公开**：现在它就在站上，任何人拿到网址都能免费用。收钱之前必须处理（口令 / 只做代做款 / 不下发站点地址）。
 
@@ -712,7 +754,7 @@ node tools/read-poster.mjs 贺卡分享图-xxx.png   # 打印二维码指向的�
 
 1. **`vercel.app` 的地址不能对外发。** 大陆打不开。只认 `chainian.zaymino.com`。
 2. **域名写死在产物里。** `dist/site/maker.html` 和 `dist/maker.html` 都带底座地址，换域名必须重新构建，并把新 maker 重新发给已经发过的人。域名先定死。
-3. **缓存规则别乱改。** 文件名不带哈希（`engine.js`、`hand-01.woff2`），给一年 immutable 的话改一次引擎老访客要等一年。`vercel.json` 现在只写了两条具体规则（`/assets/(.*)` 30 天、`/engine.js` 7 天），**故意没有兜底那条 `/(.*)`**——Vercel 的同名响应头是后面覆盖前面，一条 `max-age=0` 兜底会把长缓存全压掉，而它对 HTML 的默认策略本来就是 `max-age=0`。
+3. **缓存规则别乱改。** 引擎现在构建成 `engine-<内容哈希>.js`，可以给 1 年 immutable；`engine.js` 只作为极老 HTML 的兜底，必须 `max-age=0, must-revalidate`。字体、插画文件名不带哈希，`/assets/(.*)` 给 30 天。**故意没有兜底那条 `/(.*)`**——Vercel 的同名响应头是后面覆盖前面，一条 `max-age=0` 兜底会把长缓存全压掉，而它对 HTML 的默认策略本来就是 `max-age=0`。改 `build/build.mjs` 时同步改根目录 `vercel.json`。
 4. **`/maker.html` 公开在站上 = 任何人拿到网址都能免费用。** 试水阶段可以，正式收钱前需要加口令或改成只做代做款。见 `docs/分享方案.md`。
 5. **微信里可能出现「中间页」而不是直接进页面**（未备案域名常见）。不影响功能，但会掉一部分人。真机测的时候留意是不是点了「继续访问」才进去。
 6. **Vercel 没有 git 集成时就是个快照。** 重新部署要再跑一次 `vercel --prod`，别指望改了本地文件线上会变。
@@ -734,13 +776,12 @@ node tools/read-poster.mjs 贺卡分享图-xxx.png   # 打印二维码指向的�
 
 ### 10.7 重新部署（本轮改动尚未上线）
 
-**现状**：线上那份是 2026-12-01 10:46 UTC（本地 18:46）构建的，`maker.html` 6.35MB、里面还带着「手机 / 舞台」切换；本地 `dist/site` 已经是新的（6.2MB，含 `is-compact`）。域名通、证书通，**只是内容旧**。
-
-先判断线上是哪一版，一条命令：
+**现状**：本地 `dist/site` 是 2026-12-02 的首屏修复版（静态封面 + 哈希引擎 + 旧引擎兼容）。线上是否已经是这版，用两条命令核对：
 
 ```bash
-curl -s https://chainian.zaymino.com/maker.html | grep -c "is-compact"   # 0 = 旧版
-curl -sI https://chainian.zaymino.com/maker.html | grep -i last-modified  # 对照本地构建时间
+curl -s https://chainian.zaymino.com/maker.html | grep -c "previewPoster"      # ≥1 = 新版
+curl -s https://chainian.zaymino.com/index.html | grep -o "engine-[a-f0-9]*\.js"  # 有哈希 = 新版
+curl -sI https://chainian.zaymino.com/maker.html | grep -i last-modified
 ```
 
 部署（项目是纯静态，没有构建命令，传 `dist/site` 即可）：
@@ -754,8 +795,10 @@ npx vercel --prod --yes          # 第一次会要求登录 / 关联项目，选
 
 部署完按 §10.4 验收，另外补一条本轮的：
 
-- [ ] `curl -s https://chainian.zaymino.com/maker.html | grep -c "is-compact"` 结果 ≥ 1
-- [ ] 手机打开 `https://chainian.zaymino.com/maker.html` → 分享，底部预览是完整的卡，不是半截信封
+- [ ] `curl -s https://chainian.zaymino.com/maker.html | grep -c "previewPoster"` 结果 ≥ 1
+- [ ] 线上 `index.html` 引用的是 `engine-<hash>.js`，且 `/engine.js` 响应头是 `max-age=0, must-revalidate`
+- [ ] 手机打开 `https://chainian.zaymino.com/maker.html`，首屏直接看见封面和表单；3D 随后接上
+- [ ] 手机打开后 → 分享，底部预览是完整的卡，不是半截信封
 
 ---
 

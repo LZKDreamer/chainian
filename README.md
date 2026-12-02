@@ -95,8 +95,10 @@ node build/build.mjs
 | `dist/site/` | 部署用（index.html 播放器 + maker.html 制作台 + engine.js + 17 片字体 + 封面 / 内页 / 缩略图） |
 | `dist/maker.html` | 卖给买家双击打开的单文件生成器（播放器和字体全内嵌，约 6MB） |
 
-线上那份 `dist/site/maker.html` 只有 128KB：预览不内嵌播放器，而是 iframe 指向同源的
+线上那份 `dist/site/maker.html` 只有约 145KB：预览不内嵌播放器，而是 iframe 指向同源的
 `/index.html?embed=1`，引擎、字体、封面都走 HTTP 缓存。两份界面代码是同一份，构建时编译两次。
+首屏先渲染一张静态封面（`assets/art-preview`），3D 再在后台接上；WebGL 不可用或预览失败时
+停在静态封面，编辑和分享不受影响，不会再出现「一直加载 / 这封信没点亮」。
 
 目录结构：
 

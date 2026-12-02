@@ -4,6 +4,8 @@
 
   var themes = window.CARD_THEMES;
   var ART = window.MAKER_ART || {};
+  var ART_PREVIEW = window.MAKER_ART_PREVIEW || ART;
+  var INSIDE_ART = window.MAKER_INSIDE_ART || {};
   var ICONS = window.MAKER_ICONS || {};
   var BASE = window.MAKER_BASE || '';
   var $ = function (s) { return document.querySelector(s); };
@@ -62,7 +64,7 @@
     b.type = 'button';
     b.setAttribute('aria-pressed', t.id === state.theme ? 'true' : 'false');
     b.dataset.id = t.id;
-    b.innerHTML = '<img alt="" src="' + (ART[t.id] || '') + '"><span>' + t.name + '</span>';
+    b.innerHTML = '<img alt="" decoding="async" src="' + (ART[t.id] || '') + '"><span>' + t.name + '</span>';
     b.addEventListener('click', function () {
       var prev = themeOf(state.theme);
       var keep = !state.msg.trim() || state.msg === prev.sample;
@@ -170,7 +172,9 @@
     // 标题跟着预览里的东西走：封面/工艺/音乐看的是外壳，纸张/文字看的是内页
     var coverView = name === 'cover' || name === 'finish' || name === 'music';
     $('#previewTitle').textContent = coverView ? '封面预览' : '内页预览';
-    if (previewController) previewController.setMode(name === 'cover' || name === 'finish' || name === 'music' ? 'cover' : 'inside');
+    if (previewController) previewController.setMode(coverView ? 'cover' : 'inside');
+    paintPoster();
+    paintPosterLetter();
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('.tool'), function (b, index, list) {
@@ -287,6 +291,8 @@
 
     save(state);
 
+    paintPoster();
+    paintPosterLetter();
     if (previewController) previewController.update(card());
 
     renderDeliver();
@@ -322,59 +328,135 @@
   // 从界面上抠不出来（预览是 srcdoc，链接在闭包里），所以显式暴露。
   window.__MAKER_TEST = { payload: payload, url: url, card: card };
 
-  // ---------------------------------------------------------------- 启动页
-  // 预览没就绪之前挡住整个制作台：一张纸、一颗蜡、一句人话，比「正在加载」体面。
-  // 最短停 1.1s——电脑上秒开时直接闪过去，反而像闪屏 bug。
-  var boot = $('#boot');
-  var bootFail = $('#bootFail');
-  var bootLine = $('#bootLine');
-  var bootStart = Date.now();
-  var booted = false;
+  // ---------------------------------------------------------------- 静态封面
+  // 制作台不再等 3D 预览才放人进来：先把当前主题的封面画出来（本地图、几十 KB），
+  // 3D 在后台接上。接不上就停在静态封面，编辑和分享照常可用。
+  // 这样首屏不会出现「加载页 → 这封信没点亮」这条死路，也不受 WebGL / 引擎缓存影响。
+  var posterEl = $('#previewPoster');
+  var posterCard = $('#previewPosterCard');
+  var posterImg = $('#previewPosterImg');
+  var posterLetter = $('#previewPosterLetter');
+  var posterKey = '';
+  var posterToken = 0;
+  var coverReady = false;
 
-  function settleBoot() {
-    if (booted) return;
-    booted = true;
-    boot.classList.remove('is-failed');
-    bootFail.hidden = true;
-    bootLine.textContent = '把心意折好，马上就好';
-    var wait = Math.max(0, 1100 - (Date.now() - bootStart));
-    setTimeout(function () {
-      boot.classList.add('is-going');
-      document.body.classList.remove('is-booting');
-      setTimeout(function () { boot.hidden = true; }, 560);
-    }, wait);
+  function markCoverReady() {
+    if (coverReady) return;
+    coverReady = true;
+    document.documentElement.dataset.coverReady = '1';
+    // 让静态封面先真正画一帧，再启动 3D。引擎的下载、解析和首帧编译会和首屏抢主线程；
+    // 先让用户看见这张卡，再让 3D 在后台接上，手机上差的是整整一两秒。
+    var kick = function () { startPreview(); };
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () { setTimeout(kick, 60); });
+    } else {
+      setTimeout(kick, 60);
+    }
   }
 
-  function bootSlow() {
-    if (booted) return;
-    bootLine.textContent = '卡片还在准备，请稍候';
+  function posterChoice() {
+    var t = themeOf(state.theme);
+    var inside = currentTool === 'paper' || currentTool === 'text';
+    if (inside && INSIDE_ART[t.id]) {
+      return { src: INSIDE_ART[t.id], inside: true, key: t.id + ':inside', alt: t.name + '内页预览' };
+    }
+    return {
+      src: ART_PREVIEW[t.id] || ART[t.id] || '',
+      inside: false,
+      key: t.id + ':cover',
+      alt: t.name + '封面预览'
+    };
   }
 
-  function bootFailed() {
-    if (booted) return;
-    boot.classList.add('is-failed');
-    bootFail.hidden = false;
+  // 静态内页不是一张死图：把当前的称呼 / 正文 / 落款叠到右页信纸上。
+  // 这样 WebGL 不可用时，用户改字也能立刻看见，不会以为「输入没生效」。
+  function paintPosterLetter() {
+    var t = themeOf(state.theme);
+    var inside = (currentTool === 'paper' || currentTool === 'text') && !!INSIDE_ART[t.id];
+    if (!inside) {
+      posterLetter.hidden = true;
+      posterLetter.textContent = '';
+      return;
+    }
+    var c = card();
+    var parts = [];
+    if (c.to) parts.push(['to', '致 ' + c.to]);
+    var msg = c.msg.replace(/\r/g, '').trim();
+    if (msg) parts.push(['msg', msg]);
+    if (c.from) parts.push(['from', '—— ' + c.from]);
+    posterLetter.textContent = '';
+    parts.forEach(function (part) {
+      var span = document.createElement('span');
+      span.className = 'live-preview__poster-' + part[0];
+      span.textContent = part[1];
+      posterLetter.appendChild(span);
+    });
+    posterLetter.hidden = !parts.length;
   }
 
-  $('#bootRetry').addEventListener('click', function () {
-    boot.classList.remove('is-failed');
-    bootFail.hidden = true;
-    bootLine.textContent = '把心意折好，马上就好';
-    previewController.reload();
-  });
+  // 先预加载下一张，加载好了再换上去——切封面时不会先白一下。
+  function paintPoster(force) {
+    var choice = posterChoice();
+    if (!choice.src) {
+      markCoverReady();
+      return;
+    }
+    if (!force && choice.key === posterKey) return;
+    posterKey = choice.key;
+    var token = ++posterToken;
+    var next = new Image();
+    next.decoding = 'async';
+    next.onload = function () {
+      if (token !== posterToken) return;
+      posterCard.classList.toggle('is-inside', choice.inside);
+      posterImg.alt = choice.alt;
+      posterImg.src = choice.src;
+      posterEl.classList.add('is-painted');
+      paintPosterLetter();
+      markCoverReady();
+    };
+    next.onerror = function () {
+      if (token !== posterToken) return;
+      // 图挂了也留一块纸色，至少首屏不是空白；旧图还能用就继续用旧图
+      if (!posterEl.classList.contains('is-painted')) markCoverReady();
+    };
+    next.src = choice.src;
+  }
 
-  previewController = window.LivePreview.mount({
-    frame: $('#cardPreviewFrame'),
-    loading: $('#previewLoading'),
-    error: $('#previewError'),
-    status: $('#previewStatus'),
-    getCard: card,
-    getPayload: payload,
-    onSlow: bootSlow,
-    onReady: settleBoot,
-    onError: bootFailed
-  });
-  previewController.setMode('cover');
+  function startPreview() {
+    if (previewController) return;
+    if (!window.LivePreview || !window.LivePreview.mount) {
+      // 预览脚本没载入也不该让首屏永远停在「准备中」：静态封面照样能编辑、能分享
+      document.documentElement.dataset.previewState = 'static';
+      var s = $('#previewStatus');
+      if (s) s.textContent = '静态封面';
+      var n = $('#previewNotice');
+      if (n) n.hidden = false;
+      return;
+    }
+    previewController = window.LivePreview.mount({
+      frame: $('#cardPreviewFrame'),
+      device: $('#previewDevice'),
+      loading: $('#previewLoading'),
+      loadingText: $('#previewLoadingText'),
+      notice: $('#previewNotice'),
+      noticeText: $('#previewNoticeText'),
+      status: $('#previewStatus'),
+      getCard: card,
+      getPayload: payload,
+      onState: function (state) {
+        document.documentElement.dataset.previewState = state;
+        if (state === 'static') paintPoster();
+      }
+    });
+    previewController.setMode(currentTool === 'paper' || currentTool === 'text' ? 'inside' : 'cover');
+    previewController.setCompact(stage === 'package');
+    previewController.update(card());
+  }
+
+  paintPoster(true);
+  // 兜底：封面图再慢也不能让 3D 一直不启动（2 秒后无论如何都接）
+  setTimeout(startPreview, 2000);
 
   // 二维码只画在分享图里。这里用一张离屏画布量一下真实边长，用来说"好不好扫"，
   // 不再单独给买家一张二维码图——分享图上已经有了。

@@ -51,8 +51,11 @@ page.on('response', (r) => {
 });
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await page.goto(base + '/maker.html', { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => document.querySelector('#previewLoading')?.hidden === true, { timeout: 60000 });
-await page.waitForFunction(() => document.querySelector('#boot')?.hidden === true, { timeout: 60000 });
+// 静态封面先出来，3D 接上（live）或降级（static）都算首屏结束
+await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 60000 });
+await page.waitForFunction(() => ['live', 'static'].includes(document.documentElement.dataset.previewState), { timeout: 60000 });
+// 交接有 0.52s 的等待 + 0.34s 淡入，等它稳定再截
+await new Promise((r) => setTimeout(r, 1000));
 await page.screenshot({ path: path.join(outDir, 'web-maker-390.png'), fullPage: true });
 console.log('写到', path.join(outDir, 'web-maker-390.png'));
 

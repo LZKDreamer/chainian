@@ -4,6 +4,8 @@
 
   var themes = window.CARD_THEMES || [];
   var art = window.CARD_ART || {};
+  // 制作台里的预览只有三四百像素宽，用 540px 中图就够；扫开的贺卡仍用整张印刷图。
+  var previewArt = window.CARD_ART_PREVIEW || art;
   var byId = {};
   for (var i = 0; i < themes.length; i++) byId[themes[i].id] = themes[i];
 
@@ -55,13 +57,14 @@
     // 「Cannot read properties of undefined」，页面被提示层盖住看不出来，
     // 但控制台会刷满、而且白白空转。
     var cover = themes[0] || {};
+    var coverArt = (embedded ? previewArt : art)[cover.id] || '';
     $('#card-data').textContent = JSON.stringify({
       title: '一封信',
       description: '这里没有信。',
       lang: 'zh-CN',
       page: { heading: '', hintText: '', turnOver: true },
       cards: [{
-        image: art[cover.id] || '',
+        image: coverArt,
         alt: '一封信',
         name: '一封信',
         shape: 'portrait',
@@ -102,7 +105,7 @@
         lang: 'zh-CN',
         page: page,
         cards: [{
-          image: art[theme.id],
+          image: (embedded ? previewArt : art)[theme.id] || art[theme.id],
           alt: theme.name + '封面',
           name: theme.name,
           shape: 'portrait',
@@ -410,7 +413,7 @@
   // 预览里卡片只有三四百像素宽，贴图长边 1280 是三四倍浪费；像素比和多重采样也降一档。
   // 这些只影响这一处内嵌预览，扫码打开的正是全画质那张卡。
   if (embedded) {
-    window.__GC_PERF = { long: 640, dprCap: 1.5, samples: 2, cardScale: 1.12 };
+    window.__GC_PERF = { long: 560, dprCap: 1.5, samples: 2, cardScale: 1.12 };
     document.body.classList.add('is-embed');
   }
   // 分享页那条窄预览：一进来就亮卡片，别先闪一下被裁掉的信封

@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +23,11 @@ if (!exists('build/engine.bundle.js')) {
   process.exit(1);
 }
 const engine = read('build/engine.bundle.js');
+// 引擎文件名带内容哈希：老访客的浏览器按旧 URL 缓存 engine.js 时，新页面一定会拿到新引擎。
+// 曾经踩过：index.html 更新了、engine.js 还在缓存里，两边的预览握手协议对不上，
+// 制作台就一直停在启动页（HANDOFF §6.22）。
+const ENGINE_HASH = crypto.createHash('sha256').update(engine).digest('hex').slice(0, 10);
+const ENGINE_FILE = `engine-${ENGINE_HASH}.js`;
 const playerTpl = read('src/player/index.html');
 const playerCss = read('src/player/player.css');
 const playerJs = read('src/player/player.js');
@@ -85,11 +91,13 @@ function playerHtml({ mode }) {
     : fontFaces((f) => `data:font/woff2;base64,${b64(`assets/fonts/${f}`)}`) + playerCss;
 
   const art = {};
+  const artPreview = {};
   const insideArt = {};
   for (const t of themes) {
     art[t.id] = isSite
       ? `assets/art/${t.art}`
       : `data:image/webp;base64,${b64(`assets/art-preview/${t.art}`)}`;
+    artPreview[t.id] = isSite ? `assets/art-preview/${t.art}` : null;
     const inside = `assets/inside-art/${t.id}-spread.webp`;
     if (exists(inside)) insideArt[t.id] = isSite ? `assets/inside-art/${t.id}-spread.webp` : `data:image/webp;base64,${b64(inside)}`;
   }
@@ -97,6 +105,9 @@ function playerHtml({ mode }) {
   const shared =
     `window.CARD_THEMES=${JSON.stringify(themes)};\n` +
     `window.CARD_ART=${JSON.stringify(art)};\n` +
+    (isSite
+      ? `window.CARD_ART_PREVIEW=${JSON.stringify(artPreview)};\n`
+      : `window.CARD_ART_PREVIEW=window.CARD_ART;\n`) +
     `window.CARD_INSIDE_ART=${JSON.stringify(insideArt)};\n` +
     codec;
 
@@ -106,9 +117,10 @@ function playerHtml({ mode }) {
     .replace('/*@@PLAYER@@*/', () => playerJs);
 
   if (isSite) {
+    // 带哈希的主文件 + 同名 engine.js 兜底：极老的 HTML 缓存里仍写着 engine.js 也能跑。
     html = html.replace(
       '<script>/*@@ENGINE@@*/</script>',
-      '<script src="engine.js" defer></script>'
+      `<script src="${ENGINE_FILE}" defer onerror="(function(){var s=document.createElement('script');s.src='engine.js';s.defer=true;document.head.appendChild(s);})()"></script>`
     );
   } else {
     html = html.replace('/*@@ENGINE@@*/', () => engine);
@@ -121,14 +133,21 @@ function writeSite() {
   const dir = 'dist/site';
   fs.rmSync(path.join(ROOT, dir), { recursive: true, force: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/art'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, dir, 'assets/art-preview'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/art-thumb'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/inside-art'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, dir, 'assets/fonts'), { recursive: true });
 
   fs.writeFileSync(path.join(ROOT, dir, 'index.html'), playerHtml({ mode: 'site' }));
   fs.writeFileSync(path.join(ROOT, dir, 'engine.js'), engine);
+  fs.writeFileSync(path.join(ROOT, dir, ENGINE_FILE), engine);
   for (const t of themes) {
     fs.copyFileSync(path.join(ROOT, 'assets/art', t.art), path.join(ROOT, dir, 'assets/art', t.art));
+    // 制作台首屏的静态封面：540px 中图，比 art（880px）小一半，清晰度也够
+    fs.copyFileSync(
+      path.join(ROOT, 'assets/art-preview', t.art),
+      path.join(ROOT, dir, 'assets/art-preview', t.art)
+    );
     // 制作台的主题缩略图（线上版用外链，不再 base64 内嵌）
     fs.copyFileSync(
       path.join(ROOT, 'assets/art-thumb', t.art),
@@ -147,10 +166,15 @@ function writeSite() {
   fs.writeFileSync(
     path.join(ROOT, dir, '_headers'),
     [
+      // 引擎文件名带内容哈希，可以放心一年 immutable
+      '/engine-*.js',
+      '  Cache-Control: public, max-age=31536000, immutable',
+      // 兼容老 HTML 缓存里写的 engine.js：不缓存，永远拿最新
       '/engine.js',
-      '  Cache-Control: public, max-age=31536000, immutable',
+      '  Cache-Control: public, max-age=0, must-revalidate',
+      // 字体与插画文件名不带哈希，30 天是折中
       '/assets/*',
-      '  Cache-Control: public, max-age=31536000, immutable',
+      '  Cache-Control: public, max-age=2592000',
       '/*',
       '  Cache-Control: public, max-age=0, must-revalidate',
       ''
@@ -158,24 +182,24 @@ function writeSite() {
   );
 
   // 缓存策略只写一份，按平台语法各出一份配置。
-  // 文件名都不带哈希，所以不能照抄「一年 immutable」——改一次资源，老访客要等一年。
-  // 三级折中：`assets/` 里是字体和插画，几乎不变给 30 天；引擎最可能改给 7 天；HTML 每次校验。
-  // 发新版本时边缘缓存会自动失效，这里管的只是浏览器那一层。
+  // engine-<hash>.js 是唯一可以长期 immutable 的资源；文件名不带哈希的字体内 30 天。
   const cacheRules = [
-    { pattern: '/assets/*', maxAge: 2592000 },
-    { pattern: '/engine.js', maxAge: 604800 },
+    { pattern: '/engine-*.js', edgeone: '/engine-**.js', vercel: '/engine-(.*)\\.js', maxAge: 31536000, immutable: true },
+    { pattern: '/assets/*', edgeone: '/assets/**', vercel: '/assets/(.*)', maxAge: 2592000 },
     { pattern: '/*', maxAge: 0 }
   ];
-  const cacheValue = (maxAge) =>
-    maxAge ? `public, max-age=${maxAge}` : 'public, max-age=0, must-revalidate';
+  const cacheValue = (maxAge, immutable) =>
+    maxAge
+      ? `public, max-age=${maxAge}${immutable ? ', immutable' : ''}`
+      : 'public, max-age=0, must-revalidate';
 
   // EdgeOne Pages（`_headers` 是 Cloudflare 语法，EdgeOne 不认）
   fs.writeFileSync(
     path.join(ROOT, dir, 'edgeone.json'),
     JSON.stringify({
       headers: cacheRules.map((r) => ({
-        source: r.pattern.replace('/assets/*', '/assets/**'),
-        headers: [{ key: 'Cache-Control', value: cacheValue(r.maxAge) }]
+        source: r.edgeone || r.pattern,
+        headers: [{ key: 'Cache-Control', value: cacheValue(r.maxAge, r.immutable) }]
       }))
     }, null, 2) + '\n'
   );
@@ -191,8 +215,8 @@ function writeSite() {
       headers: cacheRules
         .filter((r) => r.maxAge > 0)
         .map((r) => ({
-          source: r.pattern.replace('/assets/*', '/assets/(.*)'),
-          headers: [{ key: 'Cache-Control', value: cacheValue(r.maxAge) }]
+          source: r.vercel || r.pattern,
+          headers: [{ key: 'Cache-Control', value: cacheValue(r.maxAge, r.immutable) }]
         }))
     }, null, 2) + '\n'
   );
@@ -227,23 +251,40 @@ function writeMaker({ mode }) {
   }
 
   const art = {};
+  const artPreview = {};
+  const insideArt = {};
   for (const t of themes) {
     // 主题按钮只有八十来像素宽，用 192px 的缩略图够了，别拿 art-preview 当缩略图（每张 40-80KB）
     art[t.id] = web
       ? `assets/art-thumb/${t.art}`
       : `data:image/webp;base64,${b64(`assets/art-thumb/${t.art}`)}`;
+    // 首屏静态封面用 540px 中图：线上走外链（40-80KB/张，按需），离线产物直接复用已内嵌的缩略图。
+    artPreview[t.id] = web ? `assets/art-preview/${t.art}` : null;
+    // 内页静态预览只有线上版给：离线单文件再塞 7 张跨页图会让 6MB 的包再胖 1MB。
+    if (web && exists(`assets/inside-art/${t.id}-spread.webp`)) {
+      insideArt[t.id] = `assets/inside-art/${t.id}-spread.webp`;
+    }
   }
 
   const data =
     `window.CARD_THEMES=${JSON.stringify(themes)};\n` +
     `window.MAKER_ART=${JSON.stringify(art)};\n` +
+    (web
+      ? `window.MAKER_ART_PREVIEW=${JSON.stringify(artPreview)};\n` +
+        `window.MAKER_INSIDE_ART=${JSON.stringify(insideArt)};\n`
+      : `window.MAKER_ART_PREVIEW=window.MAKER_ART;\n`) +
     `window.MAKER_ICONS=${JSON.stringify(makerIcons)};\n` +
     `window.MAKER_BASE=${JSON.stringify(BASE)};\n` +
     (web
       ? `window.MAKER_EMBED_URL=${JSON.stringify('index.html')};\n`
       : `window.PLAYER_SRC=${JSON.stringify(playerSrc).replace(/<\//g, '<\\/')};\n`);
 
+  const preload = web && artPreview[themes[0].id]
+    ? `<link rel="preload" as="image" href="${artPreview[themes[0].id]}" fetchpriority="high">`
+    : '';
+
   const html = makerTpl
+    .replace('<!--@@PRELOAD@@-->', () => preload)
     .replace('/*@@STYLE@@*/', () => makerCss)
     .replace('/*@@DATA@@*/', () => data)
     .replace('/*@@SHARED@@*/', () => qrcode + '\n' + qrPaint + '\n' + codec)
@@ -262,7 +303,7 @@ writeMaker({ mode: 'offline' });
 
 const kb = (p) => Math.round(fs.statSync(path.join(ROOT, p)).size / 1024) + 'KB';
 console.log('site/index.html  ' + kb('dist/site/index.html'));
-console.log('site/engine.js   ' + kb('dist/site/engine.js'));
+console.log('site/' + ENGINE_FILE + '  ' + kb('dist/site/' + ENGINE_FILE));
 console.log('site/maker.html  ' + kb('dist/site/maker.html') + '  （线上：预览外链播放器）');
 console.log('dist/maker.html  ' + kb('dist/maker.html') + '  （离线单文件）');
 console.log('底座地址         ' + BASE);

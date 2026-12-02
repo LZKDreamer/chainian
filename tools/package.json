@@ -6,7 +6,8 @@
   "scripts": {
     "player": "node shot-player.mjs",
     "card": "node shot-card.mjs",
-    "qr": "node qr-check.mjs"
+    "qr": "node qr-check.mjs",
+    "accept": "node accept.mjs"
   },
   "devDependencies": {
     "jsqr": "^1.4.0",
