@@ -580,6 +580,45 @@ node perf-check.mjs dist/site/maker.html   # 390×844 + 4× CPU：加载页退�
 
 ---
 
+### 6.23 点「分享贺卡图片」弹出 Windows 共享 / 手机没反应（2026-12-02）
+
+**症状**：电脑上点分享，弹出 Windows 系统共享面板（「我的手机 / 就近共享」），根本存不下图；手机上点同一个按钮，什么都没发生，也没有下载。
+
+**根因：按钮叫「分享」，实现又把保存交给 `navigator.share`。**
+
+旧代码在 `toBlob` 回调里判断 `navigator.share`：桌面 Chrome/Edge 满足 `canShare({files})`，于是直接拉起系统共享；手机端回调时已经丢掉点击手势，iOS 抛 `NotAllowedError`，catch 里再走 `download()`，而微信 / 小红书内置浏览器普遍禁止 blob 下载 → 静默失败。
+
+**修复：按钮改成「保存分享图」，先给成图，再按设备给保存路径。**
+
+| 环境 | 提示 | 主动作 | 兜底 |
+| --- | --- | --- | --- |
+| 桌面 | 右键图片另存为 | 下载图片 | 复制图片（写剪贴板） |
+| iPhone | 长按图片 → 保存到相册 | 系统分享（分享面板里「存储图像」） | 长按保存 |
+| Android | 长按图片 → 保存到相册 | 下载图片 | 系统分享 |
+| 微信 / 小红书内 | 长按图片 → 保存到相册 | 下载图片 | 长按保存 |
+
+实现要点：
+
+- 浮层里的图是 **`<img src="data:image/png;base64,...">`**，不是 canvas：手机长按 canvas 不会出现「存储到相册」。data URL 在微信 / 小红书 WebView 里比 blob URL 更容易被长按保存。
+- 打开浮层时一次性生成 `blob + File + dataURL`；点「系统分享」时同步调用 `navigator.share`，不再在异步回调里丢手势。
+- 桌面端**永远不调** `navigator.share`；`isMobileUI()` 用 `(pointer: coarse)` 且排除 Windows，触屏本不会被误判。
+- 保存后浮层不自动关，toast 提示「已保存，去小红书发布吧」，方便再存一次。
+
+**验收**：
+
+```bash
+node tools/share-check.mjs   # 手机/桌面浮层、长按提示、真实下载落盘、Esc 关闭
+```
+
+**别做的事**：
+
+1. 别把「保存图片」重新交给系统分享；桌面会再弹 Windows 面板。
+2. 别用 canvas 当分享图给用户长按；必须是 `<img>`。
+3. 别在 `toBlob` / `await` 之后才调 `navigator.share`；用户手势已经没了。
+4. 别在桌面显示「系统分享」按钮；这是这次事故的直接来源。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
@@ -640,7 +679,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 - [ ] 二维码三种配色都能扫（`qr-check.mjs`）
 - [ ] 分享图 1080×1440，标题/二维码/文案不重叠
 - [ ] 手机宽度（390px）下生成器表单、预览不重叠；分享页底部那张卡**完整可见**、没有工具栏压在上面（验 6.17）
-- [ ] 分享面板只有「分享贺卡图片」「复制贺卡链接」两个动作，没有其他折叠项
+- [ ] 分享面板只有「保存分享图」「复制贺卡链接」两个动作；点保存先出成图浮层，手机能长按、桌面不弹系统分享（验 6.23）
 - [ ] 打开没有 payload 的地址 → 显示"这封信没有找到"，不是白屏
 
 ---

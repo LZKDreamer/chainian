@@ -230,7 +230,7 @@
           </div>
         </div>
         <div class="poster-actions">
-      <button class="btn btn--main" id="dlposter" type="button">分享贺卡图片</button>
+          <button class="btn btn--main" id="dlposter" type="button">保存分享图</button>
           <button class="btn" id="copy" type="button">复制贺卡链接</button>
         </div>
         <p class="foot">这份祝福会跟着分享链接一起送出，网站不会另外保存。发给对方前，先自己打开确认一下。</p>
@@ -238,6 +238,34 @@
     </div>
   </aside>
 </main>
+
+<!-- 分享图浮层：点「保存分享图」后打开。
+     图是真实 <img>（不是 canvas），手机长按才能出现「存储到相册」；
+     系统分享只是增强，桌面端永远不调用。 -->
+<div class="share" id="share" role="dialog" aria-modal="true" aria-labelledby="shareTitle" hidden>
+  <div class="share__sheet" role="document">
+    <header class="share__head">
+      <div class="share__title">
+        <h2 id="shareTitle">分享图</h2>
+        <p id="shareMeta">1080 × 1440 · 图里有打开贺卡的二维码</p>
+      </div>
+      <button class="share__close" id="shareClose" type="button" aria-label="关闭分享图">✕</button>
+    </header>
+    <div class="share__body">
+      <div class="share__frame">
+        <img class="share__img" id="shareImg" alt="贺卡分享图，长按可以保存到相册" hidden>
+        <p class="share__state" id="shareState">正在生成分享图…</p>
+      </div>
+      <p class="share__hint" id="shareHint">长按图片 → 保存到相册</p>
+    </div>
+    <div class="share__actions">
+      <button class="btn btn--main" id="shareSave" type="button" disabled>下载图片</button>
+      <button class="btn" id="shareNative" type="button" hidden>系统分享</button>
+      <button class="btn" id="shareCopyImg" type="button" hidden>复制图片</button>
+    </div>
+    <p class="share__foot" id="shareFoot">保存后去小红书发布，或直接发给对方。</p>
+  </div>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

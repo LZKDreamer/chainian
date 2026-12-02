@@ -654,32 +654,154 @@
     }
   });
 
-  $('#dlposter').addEventListener('click', function () {
+  // ---------------------------------------------------------------- 分享图
+  // 按钮只做「保存分享图」：先把成图给出来，再按设备给保存路径。
+  // 桌面端永远不调 navigator.share —— 它只会弹出系统分享面板，存不了文件。
+  var shareDialog = $('#share');
+  var shareImg = $('#shareImg');
+  var shareState = $('#shareState');
+  var shareHint = $('#shareHint');
+  var shareFoot = $('#shareFoot');
+  var shareSave = $('#shareSave');
+  var shareNative = $('#shareNative');
+  var shareCopyImg = $('#shareCopyImg');
+  var shareClose = $('#shareClose');
+  var shareFile = null;
+  var shareToken = 0;
+  var shareReturnFocus = null;
+
+  // 以主指针类型判断手机/平板；Windows 触屏本仍按桌面处理，
+  // 避免再弹出 Windows 系统分享面板。系统分享只是手机上的增强入口。
+  function isMobileUI() {
+    var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    return coarse && !/Windows NT/i.test(navigator.userAgent || '');
+  }
+
+  function buildShareImage(cv, done) {
+    var token = ++shareToken;
+    var name = '贺卡分享图-' + safeName() + '-' + stamp() + '.png';
+    cv.toBlob(function (blob) {
+      if (token !== shareToken) return;
+      if (!blob) return done(null);
+      var reader = new FileReader();
+      reader.onload = function () {
+        if (token !== shareToken) return;
+        var file = null;
+        try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+        done({ blob: blob, file: file, name: name, src: reader.result });
+      };
+      reader.onerror = function () { done(null); };
+      reader.readAsDataURL(blob);
+    }, 'image/png');
+  }
+
+  function openShare() {
     var cv = poster();
-    if (!cv) return toast('祝福有点长，暂时生成不了分享图');
-    var fileName = '贺卡分享图-' + safeName() + '-' + stamp() + '.png';
-    cv.toBlob(function (b) {
-      if (!b) return toast('分享图保存失败，请重试');
-      if (typeof File !== 'undefined' && navigator.share && navigator.canShare) {
-        var file = new File([b], fileName, { type: 'image/png' });
-        var data = { files: [file], title: '给你的一封信', text: '长按图片中的二维码，打开贺卡。' };
-        var canShareFiles = false;
-        try { canShareFiles = navigator.canShare(data); } catch (e) {}
-        if (canShareFiles) {
-          navigator.share(data).then(function () {
-            toast('贺卡图片已分享');
-          }, function (e) {
-            if (!e || e.name !== 'AbortError') {
-              download(b, fileName);
-              toast('图片已保存，可以发给对方啦');
-            }
-          });
-          return;
-        }
+    if (!cv) { toast('祝福有点长，暂时生成不了分享图'); return; }
+    shareReturnFocus = document.activeElement;
+    shareFile = null;
+    shareImg.hidden = true;
+    shareImg.removeAttribute('src');
+    shareState.hidden = false;
+    shareState.textContent = '正在生成分享图…';
+    shareSave.disabled = true;
+    shareNative.hidden = true;
+    shareCopyImg.hidden = true;
+    shareHint.textContent = isMobileUI() ? '长按图片 → 保存到相册' : '右键图片 → 图片另存为';
+    shareFoot.textContent = isMobileUI()
+      ? '保存后去小红书发布，或直接发给对方。'
+      : '下载后可以直接发到微信，或上传到小红书。';
+    shareDialog.hidden = false;
+    document.body.classList.add('is-sharing');
+    shareClose.focus();
+
+    buildShareImage(cv, function (res) {
+      if (!res) {
+        shareState.textContent = '分享图没有生成出来';
+        shareHint.textContent = '回到编辑页，把祝福缩短一点再试。';
+        return;
       }
-      download(b, fileName);
-      toast('贺卡图片已保存，可以发给对方啦');
+      if (shareDialog.hidden) return;
+      shareFile = res;
+      shareImg.src = res.src;
+      shareImg.hidden = false;
+      shareState.hidden = true;
+      shareSave.disabled = false;
+
+      var nativeOK = false;
+      if (res.file && isMobileUI() && navigator.share && navigator.canShare) {
+        try { nativeOK = navigator.canShare({ files: [res.file] }); } catch (e) {}
+      }
+      shareNative.hidden = !nativeOK;
+
+      // 复制图片给桌面用：可以直接粘进小红书后台或微信
+      var copyOK = !isMobileUI() && !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+      shareCopyImg.hidden = !copyOK;
     });
+  }
+
+  function closeShare() {
+    if (shareDialog.hidden) return;
+    shareDialog.hidden = true;
+    shareToken += 1;
+    shareFile = null;
+    shareImg.removeAttribute('src');
+    document.body.classList.remove('is-sharing');
+    if (shareReturnFocus && shareReturnFocus.focus) shareReturnFocus.focus();
+    shareReturnFocus = null;
+  }
+
+  $('#dlposter').addEventListener('click', openShare);
+  shareClose.addEventListener('click', closeShare);
+  shareDialog.addEventListener('click', function (e) {
+    if (e.target === shareDialog) closeShare();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (shareDialog.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeShare(); return; }
+    if (e.key !== 'Tab') return;
+    var items = Array.prototype.filter.call(shareDialog.querySelectorAll('button'), function (b) {
+      return !b.disabled && !b.hidden;
+    });
+    if (!items.length) return;
+    var first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
+  shareSave.addEventListener('click', function () {
+    if (!shareFile) return;
+    download(shareFile.blob, shareFile.name);
+    toast(isMobileUI() ? '已下载；没找到的话，长按图片保存' : '已保存到下载文件夹');
+  });
+
+  // 系统分享只作为手机上的增强入口：File 已提前生成，点击时同步调用，
+  // 不会像以前那样在 toBlob 回调里丢掉用户手势。
+  shareNative.addEventListener('click', function () {
+    if (!shareFile || !shareFile.file || !navigator.share) return;
+    navigator.share({
+      files: [shareFile.file],
+      title: '给你的一封信',
+      text: '长按图片里的二维码，打开贺卡。'
+    }).then(function () {
+      toast('已打开系统分享');
+    }, function (e) {
+      if (!e || e.name !== 'AbortError') toast('系统分享没打开，长按图片保存');
+    });
+  });
+
+  shareCopyImg.addEventListener('click', function () {
+    if (!shareFile || !navigator.clipboard) return;
+    try {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': shareFile.blob })]).then(function () {
+        toast('图片已复制，去粘贴吧');
+      }, function () {
+        toast('没复制成功，请直接下载');
+      });
+    } catch (e) {
+      toast('没复制成功，请直接下载');
+    }
   });
 
   // ---------------------------------------------------------------- 启动
