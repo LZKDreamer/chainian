@@ -27,6 +27,8 @@ async function run(label, args) {
     poster: !!document.getElementById('previewPoster'),
   }));
   console.log('early', JSON.stringify(early));
+  await new Promise((r) => setTimeout(r, 250));
+  await page.screenshot({ path: path.join(ROOT, 'tools/out-accept/live-boot-' + label + '.png') });
   await page.waitForFunction(() => ['1', 'failed'].includes(document.documentElement.dataset.coverReady), { timeout: 30000 });
   const state = await page.evaluate(() => ({
     coverReady: document.documentElement.dataset.coverReady,
