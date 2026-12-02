@@ -45,7 +45,7 @@ for (const [name, viewport] of [
   await page.setViewport(viewport);
   await page.goto(URL_MAKER, { waitUntil: 'load' });
   await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 60000 });
-  await page.waitForFunction(() => ['live', 'static'].includes(document.documentElement.dataset.previewState), { timeout: 60000 });
+  await page.waitForFunction(() => document.documentElement.dataset.previewState === 'ready', { timeout: 60000 });
   await new Promise((r) => setTimeout(r, 1200));
   await fill(page, 'christmas');
   await page.click('#stagePack');

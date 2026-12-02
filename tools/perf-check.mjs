@@ -36,24 +36,23 @@ const t0 = Date.now();
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 console.log('DOMContentLoaded  ' + (Date.now() - t0) + 'ms');
 await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 120000 });
-console.log('静态封面就绪    ' + (Date.now() - t0) + 'ms');
-await page.waitForFunction(() => ['live', 'static'].includes(document.documentElement.dataset.previewState), { timeout: 120000 });
+console.log('加载页退场      ' + (Date.now() - t0) + 'ms');
+await page.waitForFunction(() => document.documentElement.dataset.previewState === 'ready', { timeout: 120000 });
 const previewState = await page.evaluate(() => document.documentElement.dataset.previewState);
-console.log('立体预览        ' + previewState + '  ' + (Date.now() - t0) + 'ms');
+console.log('3D 封面就绪     ' + previewState + '  ' + (Date.now() - t0) + 'ms');
 
-for (const [label, ctx] of [['主文档', page], ['预览 iframe', page.frames().find((f) => f !== page.mainFrame())]]) {
-  const list = await ctx.evaluate(() => {
+{
+  const list = await page.evaluate(() => {
     const nav = performance.getEntriesByType('navigation')[0];
     const res = performance.getEntriesByType('resource').map((r) => [r.name.split('/').pop().slice(0, 28), r.encodedBodySize || 0]);
     return { nav: nav ? nav.encodedBodySize || 0 : 0, res };
   });
   const total = list.nav + list.res.reduce((a, r) => a + r[1], 0);
   const big = list.res.filter((r) => r[1] > 20000).map((r) => r[0] + ' ' + Math.round(r[1] / 1024) + 'KB');
-  console.log(`${label} 传输 ${(total / 1024).toFixed(0)}KB / ${list.res.length} 个请求  ${big.join('  ')}`);
+  console.log(`主文档 传输 ${(total / 1024).toFixed(0)}KB / ${list.res.length} 个请求  ${big.join('  ')}`);
 }
 
-const frame = page.frames().find((f) => f !== page.mainFrame());
-await frame.evaluate(() => {
+await page.evaluate(() => {
   window.__lt = [];
   new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(Math.round(e.duration)); })
     .observe({ type: 'longtask' });
@@ -68,7 +67,7 @@ for (const theme of ['rose', 'gold', 'rose', 'christmas', 'rose']) {
   await page.click('[data-tool="cover"]');
   await page.click(`.theme[data-id="${theme}"]`);
   await new Promise((r) => setTimeout(r, 1500));
-  const out = await frame.evaluate(() => {
+  const out = await page.evaluate(() => {
     const lt = window.__lt; window.__lt = [];
     const c = window.__c.link; window.__c.link = 0;
     return { lt, link: c };

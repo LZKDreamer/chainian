@@ -51,20 +51,19 @@ page.on('response', (r) => {
 });
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await page.goto(base + '/maker.html', { waitUntil: 'domcontentloaded' });
-// 静态封面先出来，3D 接上（live）或降级（static）都算首屏结束
+// 加载页退场 + 3D 舞台首帧就绪
 await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 60000 });
-await page.waitForFunction(() => ['live', 'static'].includes(document.documentElement.dataset.previewState), { timeout: 60000 });
-// 交接有 0.52s 的等待 + 0.34s 淡入，等它稳定再截
+await page.waitForFunction(() => document.documentElement.dataset.previewState === 'ready', { timeout: 60000 });
+// 等卡片入场和启动页淡出彻底结束再截
 await new Promise((r) => setTimeout(r, 1000));
 await page.screenshot({ path: path.join(outDir, 'web-maker-390.png'), fullPage: true });
 console.log('写到', path.join(outDir, 'web-maker-390.png'));
 
-// 切一个封面，确认预览跟着换（src 装载下这条链路和离线版不同）
+// 切一个封面，确认预览跟着换（3D 舞台就挂在本页，不再有 iframe）
 await page.click('[data-tool="cover"]');
 await page.click('.theme[data-id="rose"]');
 await new Promise((r) => setTimeout(r, 2500));
-const frame = page.frames().find((f) => f !== page.mainFrame());
-const shown = await frame.$eval('.gc-sr', (e) => e.textContent);
+const shown = await page.$eval('.gc-sr', (e) => e.textContent);
 console.log('切到玫瑰后预览读到：', shown.slice(0, 24));
 if (!shown.includes('玫瑰')) problems.push('切封面后预览没跟着换：' + shown.slice(0, 24));
 
@@ -74,7 +73,7 @@ await page.click('.theme[data-id="gold"]');
 await new Promise((r) => setTimeout(r, 2000));
 await page.click('.theme[data-id="rose"]');
 await new Promise((r) => setTimeout(r, 2000));
-const back = await frame.$eval('.gc-sr', (e) => e.textContent);
+const back = await page.$eval('.gc-sr', (e) => e.textContent);
 console.log('切回玫瑰后预览读到：', back.slice(0, 24));
 if (!back.includes('玫瑰')) problems.push('切回上一个封面时换错了卡：' + back.slice(0, 24));
 

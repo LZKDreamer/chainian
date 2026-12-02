@@ -29,6 +29,12 @@ page.on('pageerror', (e) => problems.push(e.message));
 
 await page.goto('file:///' + path.join(ROOT, 'dist/maker.html').replace(/\\/g, '/'), { waitUntil: 'load' });
 await page.evaluate(jsQRsrc);
+// 首屏加载页挡住制作台时点不到工具，等 3D 封面就绪再操作
+await page.waitForFunction(
+  () => document.documentElement.dataset.coverReady === '1' &&
+    document.documentElement.dataset.previewState === 'ready',
+  { timeout: 60000 }
+);
 
 // 生成器默认停在「封面」工具，「收件人」输入框在「文字」面板里，先切过去再填
 await page.click('[data-tool="text"]');

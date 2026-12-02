@@ -32,11 +32,13 @@ const playerTpl = read('src/player/index.html');
 const playerCss = read('src/player/player.css');
 const playerJs = read('src/player/player.js');
 const codec = read('src/shared/codec.js');
+const cardData = read('src/shared/card-data.js');
 const qrcode = read('src/shared/qrcode.js');
 const qrPaint = read('src/shared/qr-paint.js');
 const makerTpl = read('src/maker/maker.html');
 const makerCss = read('src/maker/maker.css');
-const previewJs = read('src/maker/preview.js');
+const stageCss = read('src/maker/stage.css');
+const stageJs = read('src/maker/stage.js');
 const makerJs = read('src/maker/maker.js');
 const makerIconNames = ['layout-grid', 'file-text', 'sparkles', 'typography', 'music'];
 const makerIcons = Object.fromEntries(makerIconNames.map((name) => [
@@ -109,7 +111,8 @@ function playerHtml({ mode }) {
       ? `window.CARD_ART_PREVIEW=${JSON.stringify(artPreview)};\n`
       : `window.CARD_ART_PREVIEW=window.CARD_ART;\n`) +
     `window.CARD_INSIDE_ART=${JSON.stringify(insideArt)};\n` +
-    codec;
+    codec +
+    '\n' + cardData;
 
   let html = playerTpl
     .replace('/*@@STYLE@@*/', () => css)
@@ -143,7 +146,7 @@ function writeSite() {
   fs.writeFileSync(path.join(ROOT, dir, ENGINE_FILE), engine);
   for (const t of themes) {
     fs.copyFileSync(path.join(ROOT, 'assets/art', t.art), path.join(ROOT, dir, 'assets/art', t.art));
-    // 制作台首屏的静态封面：540px 中图，比 art（880px）小一半，清晰度也够
+    // 制作台 3D 舞台用 540px 中图，比 art（880px）小一半，清晰度也够
     fs.copyFileSync(
       path.join(ROOT, 'assets/art-preview', t.art),
       path.join(ROOT, dir, 'assets/art-preview', t.art)
@@ -237,59 +240,73 @@ font-family:-apple-system,'PingFang SC',sans-serif;color:#2b2119">
 }
 
 /* 制作台有两份产物，同一份界面代码：
- *   offline —— dist/maker.html，发给买家双击打开的单文件（播放器整份内嵌、图像走 data URI）
- *   web     —— dist/site/maker.html，站点上那份。不再内嵌播放器，预览 iframe 直接 src 到
- *              /index.html（同源、能吃缓存），缩略图也换成外链。
- * 为什么分两份：单文件那一份 6MB，本地读盘无所谓；手机上要先把 6MB 下载下来再解析一遍，
- * 预览 iframe 还要把内嵌的播放器再解析一遍，首屏七八秒。线上这份拆开后只有一百多 KB。
+ *   offline —— dist/maker.html，发给买家双击打开的单文件（引擎/字体/插画全内嵌）
+ *   web     —— dist/site/maker.html，站点上那份（引擎、字体、插画走外链与缓存）
+ *
+ * 预览不再套 iframe：3D 引擎直接挂在制作台文档里。
+ * 这样首屏只有「本页 + 引擎 + 一张封面」三件事，没有第二个文档、没有 postMessage 握手，
+ * 也不会在 iframe 里再建一个 WebGL 上下文。首屏加载页只等这一份舞台的首帧。
  */
 function writeMaker({ mode }) {
   const web = mode === 'web';
-  const playerSrc = web ? '' : playerHtml({ mode: 'maker' });
-  if (!web && /<\/script/i.test(playerSrc.replace(/<\/script>/g, ''))) {
-    throw new Error('player source still contains a closing script tag');
-  }
+
+  // 舞台用的字体：手写体按 unicode-range 分片，浏览器只下正文用到的几片
+  const fontsCss = web
+    ? fontFaces((f) => `'assets/fonts/${f}'`)
+    : fontFaces((f) => `data:font/woff2;base64,${b64(`assets/fonts/${f}`)}`);
 
   const art = {};
-  const artPreview = {};
+  const thumbs = {};
   const insideArt = {};
   for (const t of themes) {
-    // 主题按钮只有八十来像素宽，用 192px 的缩略图够了，别拿 art-preview 当缩略图（每张 40-80KB）
+    // 3D 舞台只用得到卡片，预览里 540px 中图足够；扫码打开的收件人页面才用 880px 印刷图。
     art[t.id] = web
+      ? `assets/art-preview/${t.art}`
+      : `data:image/webp;base64,${b64(`assets/art-preview/${t.art}`)}`;
+    thumbs[t.id] = web
       ? `assets/art-thumb/${t.art}`
       : `data:image/webp;base64,${b64(`assets/art-thumb/${t.art}`)}`;
-    // 首屏静态封面用 540px 中图：线上走外链（40-80KB/张，按需），离线产物直接复用已内嵌的缩略图。
-    artPreview[t.id] = web ? `assets/art-preview/${t.art}` : null;
-    // 内页静态预览只有线上版给：离线单文件再塞 7 张跨页图会让 6MB 的包再胖 1MB。
-    if (web && exists(`assets/inside-art/${t.id}-spread.webp`)) {
-      insideArt[t.id] = `assets/inside-art/${t.id}-spread.webp`;
+    const inside = `assets/inside-art/${t.id}-spread.webp`;
+    if (exists(inside)) {
+      insideArt[t.id] = web
+        ? inside
+        : `data:image/webp;base64,${b64(inside)}`;
     }
   }
 
   const data =
     `window.CARD_THEMES=${JSON.stringify(themes)};\n` +
-    `window.MAKER_ART=${JSON.stringify(art)};\n` +
-    (web
-      ? `window.MAKER_ART_PREVIEW=${JSON.stringify(artPreview)};\n` +
-        `window.MAKER_INSIDE_ART=${JSON.stringify(insideArt)};\n`
-      : `window.MAKER_ART_PREVIEW=window.MAKER_ART;\n`) +
+    `window.CARD_ART=${JSON.stringify(art)};\n` +
+    `window.CARD_ART_PREVIEW=window.CARD_ART;\n` +
+    `window.CARD_INSIDE_ART=${JSON.stringify(insideArt)};\n` +
+    `window.MAKER_ART=${JSON.stringify(thumbs)};\n` +
     `window.MAKER_ICONS=${JSON.stringify(makerIcons)};\n` +
-    `window.MAKER_BASE=${JSON.stringify(BASE)};\n` +
-    (web
-      ? `window.MAKER_EMBED_URL=${JSON.stringify('index.html')};\n`
-      : `window.PLAYER_SRC=${JSON.stringify(playerSrc).replace(/<\//g, '<\\/')};\n`);
+    `window.MAKER_BASE=${JSON.stringify(BASE)};\n`;
 
-  const preload = web && artPreview[themes[0].id]
-    ? `<link rel="preload" as="image" href="${artPreview[themes[0].id]}" fetchpriority="high">`
+  const preload = web
+    ? `<link rel="preload" as="image" href="${art[themes[0].id]}" fetchpriority="high">` +
+      `<link rel="preload" as="script" href="${ENGINE_FILE}">`
     : '';
 
-  const html = makerTpl
+  let html = makerTpl
     .replace('<!--@@PRELOAD@@-->', () => preload)
+    .replace('/*@@FONTS@@*/', () => fontsCss)
     .replace('/*@@STYLE@@*/', () => makerCss)
+    .replace('/*@@STAGE_STYLE@@*/', () => stageCss)
     .replace('/*@@DATA@@*/', () => data)
     .replace('/*@@SHARED@@*/', () => qrcode + '\n' + qrPaint + '\n' + codec)
-    .replace('/*@@PREVIEW@@*/', () => previewJs)
+    .replace('/*@@CARD_DATA@@*/', () => cardData)
+    .replace('/*@@STAGE@@*/', () => stageJs)
     .replace('/*@@MAKER@@*/', () => makerJs);
+
+  if (web) {
+    html = html.replace(
+      '<script>/*@@ENGINE@@*/</script>',
+      `<script src="${ENGINE_FILE}" defer onerror="(function(){var s=document.createElement('script');s.src='engine.js';s.defer=true;document.head.appendChild(s);})()"></script>`
+    );
+  } else {
+    html = html.replace('/*@@ENGINE@@*/', () => engine.replace(/<\/script/gi, '<\\/script'));
+  }
 
   const out = web ? 'dist/site/maker.html' : 'dist/maker.html';
   fs.mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });

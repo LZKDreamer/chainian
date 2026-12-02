@@ -1,14 +1,43 @@
 <!doctype html>
-<html lang="zh-CN" data-preview-state="loading">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f7f1e4'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%238f2f24'/%3E%3C/svg%3E">
 <title>拆念 · 电子贺卡生成器</title>
 <!--@@PRELOAD@@-->
+<style>/*@@FONTS@@*/</style>
 <style>/*@@STYLE@@*/</style>
+<style>/*@@STAGE_STYLE@@*/</style>
 </head>
-<body>
+<body class="is-booting">
+
+<!-- 首屏加载页：3D 封面真正画出第一帧之前挡在这里。
+     不在封面预览页里放 loading / 失败提示——没准备好就不进去。 -->
+<div class="boot" id="boot" role="status" aria-live="polite">
+  <div class="boot__stage">
+    <div class="boot__env" aria-hidden="true">
+      <span class="boot__shadow"></span>
+      <span class="boot__body"></span>
+      <svg class="boot__crease" viewBox="0 0 100 132" preserveAspectRatio="none">
+        <path d="M0 0 L50 56" />
+        <path d="M100 0 L50 56" />
+        <path d="M0 132 L50 74" />
+        <path d="M100 132 L50 74" />
+      </svg>
+      <span class="boot__flap"></span>
+      <span class="boot__seal"><b>启</b></span>
+    </div>
+    <h1 class="boot__title">拆念</h1>
+    <p class="boot__line" id="bootLine">正在把心意折好</p>
+    <p class="boot__dots" aria-hidden="true"><i></i><i></i><i></i></p>
+    <div class="boot__fail" id="bootFail" hidden>
+      <p class="boot__fail-title" id="bootFailTitle">封面还没有点亮</p>
+      <p class="boot__fail-line" id="bootFailLine">重新点亮一次试试。</p>
+      <button class="boot__retry" id="bootRetry" type="button">重新点亮</button>
+    </div>
+  </div>
+</div>
 
 <header class="top">
   <div class="brand"><span>拆念</span><em>电子贺卡</em></div>
@@ -46,39 +75,44 @@
           <span class="live-preview__eyebrow">拆念 · 电子贺卡</span>
           <div class="live-preview__title-row">
             <h1 id="previewTitle">封面预览</h1>
-            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status">正在准备立体预览</span></span>
+            <span class="live-preview__live"><i aria-hidden="true"></i><span id="previewStatus" role="status">正在准备封面</span></span>
           </div>
         </div>
         <div class="live-preview__actions">
-          <button class="live-preview__replay" id="replayPreview" type="button" aria-label="重新播放拆信开场">
-            <span aria-hidden="true">↻</span><span>重播开场</span>
+          <button class="live-preview__replay" id="replayPreview" type="button" aria-label="重新播放卡片翻开">
+            <span aria-hidden="true">↻</span><span>重播卡片</span>
           </button>
         </div>
       </header>
 
       <div class="live-preview__scene" id="previewScene">
         <div class="live-preview__device" id="previewDevice" data-preview-state="loading">
-          <!-- 静态封面：先让人看见这张卡，立体预览在后台接上。
-               它同时是 3D 不可用时的兜底，不再让首屏卡在启动页上。 -->
-          <div class="live-preview__poster" id="previewPoster" aria-hidden="true">
-            <div class="live-preview__poster-card" id="previewPosterCard">
-              <img id="previewPosterImg" alt="" decoding="async" fetchpriority="high">
-              <!-- 静态内页预览时，把称呼 / 正文 / 落款叠到右页信纸上；
-                   3D 接上后整层隐藏，不影响真实卡片。 -->
-              <div class="live-preview__poster-letter" id="previewPosterLetter" hidden></div>
-            </div>
-          </div>
-          <iframe id="cardPreviewFrame" title="互动生日贺卡，可点击火漆开启并翻动卡片" allow="autoplay"></iframe>
-          <!-- 只在「重播开场」这类用户主动重载时露面 -->
-          <div class="live-preview__loading" id="previewLoading" role="status" hidden>
-            <span class="live-preview__dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="live-preview__loading-text" id="previewLoadingText">正在重新装封</span>
-          </div>
-          <!-- 立体预览失败 / 超时：留在画面上说清楚，不挡编辑和分享 -->
-          <div class="live-preview__notice" id="previewNotice" role="status" hidden>
-            <span class="live-preview__notice-icon" aria-hidden="true">✦</span>
-            <span class="live-preview__notice-text" id="previewNoticeText">立体预览不可用，已显示静态封面</span>
-            <button class="live-preview__notice-retry" id="retryPreview" type="button" aria-label="重试立体预览">重试</button>
+          <!-- 引擎直接挂在这一页，不再套 iframe。卡片的第一帧画出来之前，首屏加载页挡着。 -->
+          <div class="preview-stage" id="previewStage">
+            <main class="gc" id="gc">
+              <canvas class="gc-canvas" aria-label="一张可以打开的立体贺卡"></canvas>
+              <p class="gc-loading">展开信纸…</p>
+              <header class="gc-head" hidden>
+                <h1 class="gc-heading"></h1>
+                <p class="gc-sub"></p>
+              </header>
+              <p class="gc-hint"></p>
+              <nav class="gc-dock" aria-label="卡片操作">
+                <div class="gc-rail" hidden></div>
+                <span class="gc-divider" hidden></span>
+                <button type="button" class="gc-tool" data-act="open" aria-label="打开卡片" aria-pressed="false" title="打开">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M9 4h11v16H9z"/><path d="M9 4 3.5 6.5v15.5L9 20"/></svg>
+                </button>
+                <button type="button" class="gc-tool" data-act="turn" aria-label="翻到背面" title="翻面">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M20 4v4.7h-4.7"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3"/><path d="M4 20v-4.7h4.7"/></svg>
+                </button>
+              </nav>
+              <p class="gc-sr" aria-live="polite"></p>
+              <div class="gc-fallback" hidden>
+                <img alt="">
+                <p class="gc-letter"></p>
+              </div>
+            </main>
           </div>
         </div>
       </div>
@@ -132,7 +166,7 @@
             <div class="seal-demo__copy">
               <strong>信封封口的火漆蜡印</strong>
               <p>收卡人轻触印章后，蜡封会裂开并展开贺卡。</p>
-              <button class="seal-demo__replay" id="sealReplay" type="button">播放真实拆信效果 <span aria-hidden="true">↗</span></button>
+              <button class="seal-demo__replay" id="sealReplay" type="button">预览卡片翻开 <span aria-hidden="true">↗</span></button>
             </div>
           </div>
         </div>
@@ -207,9 +241,12 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script id="card-data" type="application/json">{}</script>
 <script>/*@@DATA@@*/</script>
 <script>/*@@SHARED@@*/</script>
-<script>/*@@PREVIEW@@*/</script>
+<script>/*@@CARD_DATA@@*/</script>
+<script>/*@@STAGE@@*/</script>
 <script>/*@@MAKER@@*/</script>
+<script>/*@@ENGINE@@*/</script>
 </body>
 </html>

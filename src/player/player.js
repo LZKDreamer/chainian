@@ -4,8 +4,6 @@
 
   var themes = window.CARD_THEMES || [];
   var art = window.CARD_ART || {};
-  // 制作台里的预览只有三四百像素宽，用 540px 中图就够；扫开的贺卡仍用整张印刷图。
-  var previewArt = window.CARD_ART_PREVIEW || art;
   var byId = {};
   for (var i = 0; i < themes.length; i++) byId[themes[i].id] = themes[i];
 
@@ -18,14 +16,8 @@
   var soundBtn = $('#sound');
   var notice = $('#notice');
 
-  var FX = { s: 'snow', h: 'hearts', f: 'fireflies', t: 'shootingStars', k: 'sparkle' };
-
-  function effectsOf(flags) {
-    var out = {};
-    String(flags || '').split('').forEach(function (c) {
-      if (FX[c]) out[FX[c]] = true;
-    });
-    return out;
+  function prepare(input) {
+    return window.CardData.prepare(input, { embedded: embedded, preview: embedded });
   }
 
   var cardHash = window.__CARD_PAYLOAD_HASH || location.hash || '';
@@ -57,7 +49,7 @@
     // 「Cannot read properties of undefined」，页面被提示层盖住看不出来，
     // 但控制台会刷满、而且白白空转。
     var cover = themes[0] || {};
-    var coverArt = (embedded ? previewArt : art)[cover.id] || '';
+    var coverArt = (embedded ? (window.CARD_ART_PREVIEW || art) : art)[cover.id] || '';
     $('#card-data').textContent = JSON.stringify({
       title: '一封信',
       description: '这里没有信。',
@@ -77,57 +69,6 @@
       }]
     });
     return;
-  }
-
-  function prepare(input) {
-    var theme = byId[input.theme];
-    if (!theme) return null;
-    var recipient = (input.to || '').trim();
-    var message = (input.msg || '').replace(/\r/g, '').trim() || theme.sample;
-    var sender = (input.from || '').trim();
-    var page = {
-      heading: '',
-      hintText: '轻触卡片，打开它',
-      turnOver: true,
-      // 预览里卡片放大了一档、下面又压着工具栏，抬起来一点才不打架
-      // 预览框比整屏矮得多，底部还压着工具栏：抬一点，卡片才不被压住
-      lift: embedded ? 0.12 : undefined
-    };
-    return {
-      theme: theme,
-      to: recipient,
-      msg: message,
-      from: sender,
-      sealChar: (input.seal || theme.seal || '启').slice(0, 2),
-      data: {
-        title: recipient ? '给 ' + recipient + ' 的一封信' : '一封信',
-        description: '轻触火漆，拆开这封信。',
-        lang: 'zh-CN',
-        page: page,
-        cards: [{
-          image: (embedded ? previewArt : art)[theme.id] || art[theme.id],
-          alt: theme.name + '封面',
-          name: theme.name,
-          shape: 'portrait',
-          finish: input.foil ? 'foil' : (theme.finish || 'foil'),
-          foil: Object.assign({}, theme.foil, input.foil ? { colour: input.foil } : null),
-          paper: input.paper || theme.paper,
-          // 只有买家自己选过纸才让内页跟着换色；用主题默认纸时保留插画原本的纸底
-          paperTint: !!input.paper,
-          message: message,
-          messageAt: message.split('\n').length > 4 ? 0.52 : 0.51,
-          inside: {},
-          motifTheme: theme.id,
-          insideArt: (window.CARD_INSIDE_ART || {})[theme.id] || '',
-          recipient: recipient,
-          sender: sender,
-          back: [],
-          music: input.music !== '0',
-          musicTrack: input.musicTrack || 'musicbox',
-          effects: effectsOf(input.fx || theme.fx)
-        }]
-      }
-    };
   }
 
   var prepared = prepare(card);

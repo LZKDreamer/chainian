@@ -274,11 +274,11 @@ export async function mount(root, data) {
     if (letter) letter.textContent = card.message || '';
     fall.hidden = false;
   };
-  const fail = (card = cards[0] || {}) => {
+  const fail = (reason = 'image', card = cards[0] || {}) => {
     if (failed) return;
     failed = true;
     notifyParentPreview('failed');
-    root.dataset.failed = '';
+    root.dataset.failed = reason;
     fallbackOf(card);
   };
 
@@ -303,7 +303,7 @@ export async function mount(root, data) {
     defs = cards.map((c, i) => defOf(c, i, images[i]));
   } catch (err) {
     console.error(err);
-    fail();
+    fail('image');
     return fallbackStage();
   }
 
@@ -387,7 +387,7 @@ export async function mount(root, data) {
       notifyParentPreview('ready');
     },
     onProgress: () => {},
-    onFail: fail,
+    onFail: () => fail('webgl'),
   });
 
   // 封面不等字体：手写体晚到时只原位换一次纹理（不翻页、不改开合状态）。

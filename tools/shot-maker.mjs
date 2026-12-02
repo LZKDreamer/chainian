@@ -43,7 +43,7 @@ const problems = [];
   await page.goto(URL_MAKER, { waitUntil: 'load' });
   // 首屏先出静态封面，3D 预览在后台接上（§6.22）；两者任一稳定即可动手
   await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 60000 });
-  await page.waitForFunction(() => ['live', 'static'].includes(document.documentElement.dataset.previewState), { timeout: 60000 });
+  await page.waitForFunction(() => document.documentElement.dataset.previewState === 'ready', { timeout: 60000 });
   await new Promise((r) => setTimeout(r, 1200));
   await fill(page, 'christmas');
   // 预览默认停在封口状态，点火漆把它拆开，才能看到内页
@@ -65,7 +65,7 @@ const problems = [];
   await page.goto(URL_MAKER, { waitUntil: 'load' });
   // 首屏先出静态封面，3D 预览在后台接上（§6.22）；两者任一稳定即可动手
   await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 60000 });
-  await page.waitForFunction(() => ['live', 'static'].includes(document.documentElement.dataset.previewState), { timeout: 60000 });
+  await page.waitForFunction(() => document.documentElement.dataset.previewState === 'ready', { timeout: 60000 });
   await new Promise((r) => setTimeout(r, 1200));
   await fill(page, 'moon');
   await page.screenshot({ path: path.join(outDir, 'maker-390.png'), fullPage: true });
