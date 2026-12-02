@@ -1,6 +1,7 @@
 /* 分享图验收：点「保存分享图」后给出真实 <img>，手机长按 / 下载，桌面下载 / 复制。
  *
- *   node shot-share.mjs [截图目录]
+ *   node share-check.mjs [截图目录]
+ *   SHARE_URL=https://chainian.zaymino.com node share-check.mjs   # 直接验线上
  *
  * 验收口径（2026-12-02 起）：
  * - 桌面端不再调 navigator.share，不出系统分享面板；
@@ -28,17 +29,24 @@ const MIME = {
   '.html': 'text/html;charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json',
 };
-const server = http.createServer((req, res) => {
-  const p = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
-  const file = p === '/' ? path.join(SITE, 'index.html') : path.join(SITE, p);
-  fs.readFile(file, (err, buf) => {
-    if (err) { res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
-    res.end(buf);
+const liveUrl = (process.env.SHARE_URL || '').replace(/\/$/, '');
+let server = null;
+let base;
+if (liveUrl) {
+  base = liveUrl;
+} else {
+  server = http.createServer((req, res) => {
+    const p = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
+    const file = p === '/' ? path.join(SITE, 'index.html') : path.join(SITE, p);
+    fs.readFile(file, (err, buf) => {
+      if (err) { res.writeHead(404); res.end('not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      res.end(buf);
+    });
   });
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = 'http://127.0.0.1:' + server.address().port;
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = 'http://127.0.0.1:' + server.address().port;
+}
 
 const problems = [];
 function check(ok, message) {
@@ -165,7 +173,7 @@ const browser = await puppeteer.launch({
 }
 
 await browser.close();
-server.close();
+if (server) server.close();
 
 console.log('\n' + (problems.length ? '失败 ' + problems.length + ' 项' : '全部通过'));
 process.exit(problems.length ? 1 : 0);
