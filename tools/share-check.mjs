@@ -121,11 +121,31 @@ const browser = await puppeteer.launch({
     copy: !document.getElementById('shareCopyImg').hidden,
   }));
   check(state.img.tag === 'IMG' && state.img.w === 1080 && state.img.h === 1440, '浮层里是 1080×1440 的真实图片（可长按）');
-  check(state.img.src.startsWith('data:image/png'), '图片用 data URL，微信/小红书里长按也能存');
+  check(state.img.src.startsWith('data:image/png'), '图片用 data URL，长按保存更稳');
   check(state.hint.includes('长按'), '手机提示长按保存（' + state.hint + '）');
   check(!state.copy, '手机不显示桌面用的「复制图片」');
+  const overlayText = await page.$eval('#share', (e) => e.textContent);
+  check(!/小红书|微信/.test(overlayText), '浮层里没有平台引导文案');
 
   await page.click('#shareSave');
+  await sleep(350);
+  const toast = await page.evaluate(() => {
+    const t = document.getElementById('toast');
+    const r = t.getBoundingClientRect();
+    const shareZ = +getComputedStyle(document.getElementById('share')).zIndex;
+    return {
+      on: t.classList.contains('is-on'),
+      text: t.textContent,
+      z: +getComputedStyle(t).zIndex,
+      shareZ,
+      opacity: +getComputedStyle(t).opacity,
+      top: Math.round(r.top),
+    };
+  });
+  check(toast.on && toast.opacity === 1 && toast.z > toast.shareZ,
+    '保存提示 toast 在浮层之上可见（' + toast.text + '，z=' + toast.z + '>' + toast.shareZ + '）');
+  await page.screenshot({ path: path.join(outDir, 'share-mobile-toast.png') });
+
   let files = [];
   for (let i = 0; i < 40; i++) {
     files = fs.readdirSync(dlDir).filter((f) => f.endsWith('.png'));

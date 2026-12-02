@@ -196,13 +196,17 @@
             <span class="music-toggle__copy"><b>背景音乐</b><small>轻柔的音乐盒，由浏览器即时演奏</small></span>
             <span class="switch" aria-hidden="true"></span>
           </button>
-          <p class="hint">收件人轻触火漆后开始播放，也可以在播放器里静音。</p>
+          <p class="hint">收件人轻触火漆后开始播放；选好旋律可以点下面试听。</p>
           <div class="label music-track-label"><span>选择旋律</span><i>原创音乐盒曲目</i></div>
           <div class="music-tracks" role="group" aria-label="选择背景音乐">
             <button type="button" class="music-track" data-music-track="musicbox" aria-pressed="true"><span>✧</span><b>奶油八音盒</b><small>轻柔 · 温暖</small></button>
             <button type="button" class="music-track" data-music-track="starlight" aria-pressed="false"><span>☾</span><b>月光摇篮曲</b><small>舒缓 · 静谧</small></button>
             <button type="button" class="music-track" data-music-track="celebrate" aria-pressed="false"><span>♫</span><b>生日小圆舞</b><small>明亮 · 轻快</small></button>
           </div>
+          <button class="music-play" id="musicPlay" type="button" aria-pressed="false">
+            <span class="music-play__icon" aria-hidden="true">▶</span>
+            <span id="musicPlayText">试听这段旋律</span>
+          </button>
         </div>
       </section>
 
@@ -263,7 +267,6 @@
       <button class="btn" id="shareNative" type="button" hidden>系统分享</button>
       <button class="btn" id="shareCopyImg" type="button" hidden>复制图片</button>
     </div>
-    <p class="share__foot" id="shareFoot">保存后去小红书发布，或直接发给对方。</p>
   </div>
 </div>
 

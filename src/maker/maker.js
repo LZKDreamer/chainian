@@ -153,6 +153,7 @@
   var currentTool = 'cover';
   function setTool(name) {
     if (!toolCopy[name]) return;
+    if (currentTool === 'music' && name !== 'music') stopMusicPreview();
     currentTool = name;
     Array.prototype.forEach.call(document.querySelectorAll('.tool'), function (b) {
       var active = b.dataset.tool === name;
@@ -189,6 +190,7 @@
   var stage = 'edit';
   function setStage(next) {
     stage = next === 'package' ? 'package' : 'edit';
+    if (stage === 'package') stopMusicPreview();
     document.body.classList.toggle('is-packaging', stage === 'package');
     // 分享页的预览条又窄又矮（手机上只有两百来像素），收起多余浮件，
     // 统一停在合着的封面，看的是"对方收到的那张卡"。
@@ -227,16 +229,59 @@
   $('#stagePack').addEventListener('click', function () { setStage('package'); });
   $('#nextStep').addEventListener('click', function () { setStage(stage === 'edit' ? 'package' : 'edit'); });
 
+  // 试听：生成器里点一下就能听到旋律，写进链接的仍是收件人打开信时的音乐。
+  // 不 autoplay：浏览器只允许在用户手势里启动 AudioContext。
+  var audition = window.CardMusic ? window.CardMusic.create({ persist: false }) : null;
+  var musicPlay = $('#musicPlay');
+  var musicPlayText = $('#musicPlayText');
+
+  function setMusicPlaying(on) {
+    if (!musicPlay) return;
+    musicPlay.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (musicPlayText) musicPlayText.textContent = on ? '停止试听' : '试听这段旋律';
+    var icon = musicPlay.querySelector('.music-play__icon');
+    if (icon) icon.textContent = on ? '■' : '▶';
+  }
+
+  function stopMusicPreview() {
+    if (audition) audition.stop();
+    setMusicPlaying(false);
+  }
+
+  function startMusicPreview() {
+    if (!audition) return false;
+    audition.setTrack(state.musicTrack, true);
+    if (!audition.start()) return false;
+    setMusicPlaying(true);
+    return true;
+  }
+
+  if (audition) audition.setTrack(state.musicTrack, state.music);
+
   $('#music').addEventListener('click', function () {
     state.music = !state.music;
+    if (!state.music) stopMusicPreview();
     sync();
   });
 
   document.querySelectorAll('[data-music-track]').forEach(function (button) {
     button.addEventListener('click', function () {
       state.musicTrack = button.dataset.musicTrack;
+      if (audition && audition.playing) audition.setTrack(state.musicTrack, true);
       sync();
     });
+  });
+
+  if (musicPlay) {
+    musicPlay.addEventListener('click', function () {
+      if (!state.music) { toast('先打开「背景音乐」再试听'); return; }
+      if (musicPlay.getAttribute('aria-pressed') === 'true') { stopMusicPreview(); return; }
+      if (!startMusicPreview()) toast('这个浏览器暂时放不出声音');
+    });
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopMusicPreview();
   });
 
   ['to', 'msg', 'from', 'seal'].forEach(function (k) {
@@ -277,6 +322,10 @@
       b.setAttribute('aria-pressed', state.fx.indexOf(b.dataset.f) >= 0 ? 'true' : 'false');
     });
     $('#music').setAttribute('aria-pressed', state.music ? 'true' : 'false');
+    if (musicPlay) {
+      musicPlay.disabled = !state.music;
+      if (!state.music) setMusicPlaying(false);
+    }
     document.querySelectorAll('[data-music-track]').forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.musicTrack === state.musicTrack ? 'true' : 'false');
     });
@@ -661,7 +710,6 @@
   var shareImg = $('#shareImg');
   var shareState = $('#shareState');
   var shareHint = $('#shareHint');
-  var shareFoot = $('#shareFoot');
   var shareSave = $('#shareSave');
   var shareNative = $('#shareNative');
   var shareCopyImg = $('#shareCopyImg');
@@ -708,9 +756,6 @@
     shareNative.hidden = true;
     shareCopyImg.hidden = true;
     shareHint.textContent = isMobileUI() ? '长按图片 → 保存到相册' : '右键图片 → 图片另存为';
-    shareFoot.textContent = isMobileUI()
-      ? '保存后去小红书发布，或直接发给对方。'
-      : '下载后可以直接发到微信，或上传到小红书。';
     shareDialog.hidden = false;
     document.body.classList.add('is-sharing');
     shareClose.focus();
@@ -734,7 +779,7 @@
       }
       shareNative.hidden = !nativeOK;
 
-      // 复制图片给桌面用：可以直接粘进小红书后台或微信
+      // 复制图片给桌面用：可以直接粘贴到聊天窗口或网页后台
       var copyOK = !isMobileUI() && !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
       shareCopyImg.hidden = !copyOK;
     });
