@@ -79,7 +79,33 @@ const browser = await puppeteer.launch({
   await page.goto(base + '/maker.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.documentElement.dataset.coverReady === '1', { timeout: 60000 });
   await page.waitForFunction(() => document.getElementById('boot').hidden === true, { timeout: 60000 });
-  await tap(page, '[data-tool="music"]');
+  await sleep(1000);
+  const auto = await page.evaluate(() => ({
+    pressed: document.getElementById('musicPlay').getAttribute('aria-pressed'),
+    hint: !document.getElementById('previewSound').hidden,
+    osc: window.__audio.osc,
+  }));
+  if (auto.pressed === 'true') {
+    check(auto.osc > 0, '封面就绪后自动播放成功（osc=' + auto.osc + '）');
+    check(!auto.hint, '自动播放成功时不显示「开启声音」');
+    await tap(page, '[data-tool="music"]');
+    await sleep(300);
+    await tap(page, '#musicPlay'); // 停下来，继续测手动试听
+  } else {
+    check(auto.hint, '自动播放被拦时出现「开启声音」');
+    await page.click('#previewSound');
+    await sleep(900);
+    const kicked = await page.evaluate(() => ({
+      pressed: document.getElementById('musicPlay').getAttribute('aria-pressed'),
+      osc: window.__audio.osc,
+      hint: !document.getElementById('previewSound').hidden,
+    }));
+    check(kicked.pressed === 'true' && kicked.osc > auto.osc, '点「开启声音」后音乐真的响起');
+    check(!kicked.hint, '响起来后「开启声音」自动收起');
+    await tap(page, '[data-tool="music"]');
+    await sleep(300);
+    await tap(page, '#musicPlay');
+  }
   await sleep(300);
   const before = await page.evaluate(() => ({ disabled: document.getElementById('musicPlay').disabled, label: document.getElementById('musicPlayText').textContent }));
   check(!before.disabled, '背景音乐开着时「试听」可用');

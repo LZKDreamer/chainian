@@ -637,10 +637,10 @@ node tools/share-check.mjs   # 手机/桌面浮层、长按提示、真实下载
 | --- | --- |
 | `src/shared/music.js` | 把音乐盒从 `player.js` 抽出来，播放器和生成器共用；创建后对 `suspended` 调 `resume()`，`resume` 成功后再排音符，避免把卡住期间几十秒的音一次性补出来 |
 | `src/player/player.js` | 改用 `CardMusic.create()`；`pointerdown` / `visibilitychange` 时 resume 或补启动；声音图标状态跟 `Music.muted` 同步，不再无条件画成静音 |
-| `src/maker/maker.html` / `maker.js` | 音乐面板增加「试听这段旋律 / 停止试听」；换旋律时接着播新曲；关掉开关、离开音乐面板、进入分享页、切后台都会停 |
+| `src/maker/maker.html` / `maker.js` | 音乐面板增加「试听这段旋律 / 停止试听」；封面就绪后先尝试自动播放，被浏览器拦下时在预览底部显示「开启声音」补一次手势；换旋律时接着播新曲；关掉开关、进入分享页、切后台都会停 |
 | `build/build.mjs` | `music.js` 同时进播放器和生成器的 `@@SHARED@@` |
 
-**为什么生成器不自动播**：浏览器只允许在用户手势里启动 AudioContext。页面一打开就 autoplay 一定会被拦；所以收件人页面是「点火漆」触发，生成器是「点试听」触发。这是平台限制，不是没接上。
+**为什么不能保证自动播**：浏览器只允许在用户手势里启动有声播放，页面「加载完成」不算手势，所以 autoplay 一定会被拦（iOS / 微信 / 小红书更严）。现在的做法是：封面就绪后先尝试一次，浏览器允许就直接响；被拦就在预览底部显示「开启声音」，用户点一下补一次手势。收件人页面仍在「点火漆」时开始播放。
 
 **验收**：
 
@@ -651,7 +651,7 @@ node tools/music-check.mjs   # 试听真的建 AudioContext + 排音符；换曲
 **别做的事**：
 
 1. 别把音乐盒再写回 `player.js` 单文件；生成器还要用。
-2. 别在页面加载时直接 `Music.start()`；没有用户手势，iOS/Chrome 都会挂起。
+2. 别在页面加载时反复重试 `Music.start()`；没有用户手势，iOS/Chrome 都会挂起，还会刷控制台。
 3. 别把「制作台开关」当成「播放器静音」；两者是两件事，排查时先看右上角喇叭和 `localStorage.card_sound`。
 4. 别用 `<audio>` 标签替代合成器；这套音乐没有音频文件，离线单文件也不该多出几 MB。
 

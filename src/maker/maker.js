@@ -153,7 +153,6 @@
   var currentTool = 'cover';
   function setTool(name) {
     if (!toolCopy[name]) return;
-    if (currentTool === 'music' && name !== 'music') stopMusicPreview();
     currentTool = name;
     Array.prototype.forEach.call(document.querySelectorAll('.tool'), function (b) {
       var active = b.dataset.tool === name;
@@ -234,6 +233,7 @@
   var audition = window.CardMusic ? window.CardMusic.create({ persist: false }) : null;
   var musicPlay = $('#musicPlay');
   var musicPlayText = $('#musicPlayText');
+  var previewSound = $('#previewSound');
 
   function setMusicPlaying(on) {
     if (!musicPlay) return;
@@ -246,6 +246,7 @@
   function stopMusicPreview() {
     if (audition) audition.stop();
     setMusicPlaying(false);
+    hideSoundHint();
   }
 
   function startMusicPreview() {
@@ -256,11 +257,36 @@
     return true;
   }
 
+  function showSoundHint() {
+    if (previewSound && state.music) previewSound.hidden = false;
+  }
+
+  function hideSoundHint() {
+    if (previewSound) previewSound.hidden = true;
+  }
+
+  // 封面就绪后先试一次自动播放：浏览器允许就直接响；被拦就亮出「开启声音」，
+  // 让用户补一次点击（autoplay 策略只认用户手势，不认“加载完成”）。
+  function tryAutoMusic() {
+    if (!audition || !state.music) return;
+    audition.setTrack(state.musicTrack, true);
+    audition.start();
+    setTimeout(function () {
+      if (audition.playing) { setMusicPlaying(true); hideSoundHint(); }
+      else showSoundHint();
+    }, 500);
+  }
+
   if (audition) audition.setTrack(state.musicTrack, state.music);
 
   $('#music').addEventListener('click', function () {
     state.music = !state.music;
-    if (!state.music) stopMusicPreview();
+    if (!state.music) {
+      stopMusicPreview();
+      hideSoundHint();
+    } else if (!startMusicPreview()) {
+      showSoundHint();
+    }
     sync();
   });
 
@@ -277,6 +303,19 @@
       if (!state.music) { toast('先打开「背景音乐」再试听'); return; }
       if (musicPlay.getAttribute('aria-pressed') === 'true') { stopMusicPreview(); return; }
       if (!startMusicPreview()) toast('这个浏览器暂时放不出声音');
+      else hideSoundHint();
+    });
+  }
+
+  if (previewSound) {
+    previewSound.addEventListener('click', function () {
+      if (!state.music) { toast('背景音乐已关闭'); return; }
+      audition.setTrack(state.musicTrack, true);
+      audition.start();
+      setTimeout(function () {
+        if (audition.playing) { setMusicPlaying(true); hideSoundHint(); }
+        else toast('这个浏览器暂时放不出声音');
+      }, 400);
     });
   }
 
@@ -420,6 +459,8 @@
         previewController.setCompact(stage === 'package');
         previewController.update(card());
       }
+      // 封面已经就绪，再试一次自动播放；被浏览器拦下就显示「开启声音」
+      setTimeout(tryAutoMusic, 320);
       // 启动页退场后再从 DOM 里拿掉，避免它继续吃合成层
       setTimeout(function () { boot.hidden = true; }, 560);
     }, wait);

@@ -82,7 +82,8 @@
 
     // 真正开始排音符：放在 resume 之后，避免页面被 3D 编译卡住时把几十秒的音一次性补出来
     function go() {
-      if (!started || begun) return;
+      if (!started || begun || !ctx) return;
+      if (ctx.state !== 'running') return;
       begun = true;
       next = ctx.currentTime + 0.15;
       step = 0;
@@ -111,7 +112,8 @@
       begun = false;
       if (ctx.state === 'suspended' && ctx.resume) {
         var p = ctx.resume();
-        if (p && p.then) p.then(go, go); else go();
+        if (p && p.then) p.then(function () { if (ctx && ctx.state === 'running') go(); }, function () {});
+        else if (ctx.state === 'running') go();
       } else {
         go();
       }
@@ -172,19 +174,29 @@
       if (own) setTimeout(function () { try { c.close(); } catch (e) {} }, 800);
     }
 
+    // 页面回到前台 / 从 iOS 后台回来时，浏览器可能把 context 挂起；
+    // 被 autoplay 策略拦下时，用户手势里再调一次就能接上。
+    function resume() {
+      if (!ctx) return;
+      if (ctx.state === 'suspended' && ctx.resume) {
+        var p = ctx.resume();
+        if (p && p.then) p.then(function () { if (ctx && ctx.state === 'running') go(); }, function () {});
+        else if (ctx.state === 'running') go();
+      } else if (ctx.state === 'running' && started && !begun) {
+        go();
+      }
+    }
+
     return {
       start: function () {
         if (muted || !trackEnabled) return false;
+        // 之前尝试过 autoplay 但被浏览器挂起：这次在用户手势里再 resume 一次
+        if (started) { resume(); return true; }
         try { return up(); } catch (e) { return false; }
       },
       stop: function () { try { down(); } catch (e) {} },
 
-      // 页面回到前台 / 从 iOS 后台回来时，浏览器可能把 context 挂起
-      resume: function () {
-        if (!ctx) return;
-        if (ctx.state === 'suspended' && ctx.resume) { try { ctx.resume(); } catch (e) {} }
-        else if (ctx.state === 'running' && started && !begun) go();
-      },
+      resume: resume,
 
       setTrack: function (id, enabled) {
         var nextId = TRACKS[id] ? id : 'musicbox';

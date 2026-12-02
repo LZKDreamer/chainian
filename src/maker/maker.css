@@ -76,6 +76,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .live-preview__replay span:first-child{font-size:15px;line-height:10px}
 .live-preview__scene{position:relative;display:flex;min-height:0;flex:1;align-items:center;justify-content:center;overflow:hidden;isolation:isolate;container-type:size;background:radial-gradient(ellipse 56% 62% at 50% 48%,rgba(224,160,157,.23),transparent 72%),radial-gradient(ellipse at 50% 115%,rgba(191,145,105,.15),transparent 54%),linear-gradient(155deg,#f8ebe6,#f3e3df 69%,#f8eee8)}
 .live-preview__scene::before{position:absolute;inset:0;z-index:-1;content:"";opacity:.17;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E")}
+/* 首屏就绪后先尝试自动播放；被浏览器拦截时，用这颗小按钮让用户补一次手势 */
+.preview-sound{position:absolute;left:50%;bottom:16px;z-index:8;transform:translateX(-50%);
+  display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 14px;border-radius:999px;
+  border:1px solid rgba(143,47,36,.18);background:rgba(255,252,246,.94);color:#7b3a34;
+  font-size:11px;letter-spacing:.04em;box-shadow:0 8px 22px -12px rgba(66,38,28,.45);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:soundIn .35s ease both}
+.preview-sound span:first-child{font-size:13px;line-height:1;color:var(--accent)}
+.preview-sound:hover{background:#fff}
+@keyframes soundIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+body.is-packaging .preview-sound{display:none}
+
 /* 预览就是舞台本身：铺满整块画布，不再套手机壳 */
 .live-preview__device{position:relative;z-index:1;display:block;flex:none;width:100%;height:100%;overflow:hidden;border:0;border-radius:0;background:#faf6ee}
 /* 卡片没就绪之前工作室整体不露脸；首屏加载页负责挡住 */
@@ -237,6 +248,7 @@ body.is-packaging .live-preview__replay{display:none}
   .tool>span:last-child{position:static;width:max-content;max-width:100%;justify-self:center;text-align:center;line-height:14px;white-space:nowrap}
   .live-preview{border-radius:14px}
   .live-preview__toolbar{min-height:58px;padding:9px 12px}
+  .preview-sound{bottom:12px;min-height:38px;padding:0 16px;font-size:12px}
   body.is-packaging .studio{display:flex}
   /* 分享页底部的预览：给足高度，卡片才不会只剩一条缝 */
   body.is-packaging .workspace{order:2;height:auto;min-height:0;max-height:none}
