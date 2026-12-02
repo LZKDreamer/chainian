@@ -145,12 +145,13 @@ cd vendor/renderer && npm install && \
 | `src/shared/qrcode.js` | 二维码矩阵（vendored，MIT，勿改） | 不动 |
 | `src/shared/qr-paint.js` | 把矩阵画成圆角码 | 低 |
 | `src/shared/card-data.js` | card 对象 → 引擎 card-data；播放器和制作台共用（图片、内页图、lift、特效） | 中 |
+| `src/shared/music.js` | 音乐盒合成器；播放器与生成器试听共用（静音偏好、suspended 兜底、换曲） | 中 |
 | `src/shared/themes.json` | **7 套封面的全部参数**（纸张/工艺/烫金/特效/示例文案） | 高 |
 | `src/player/index.html` | 播放器骨架 + 火漆遮罩 DOM + 四个注入点 | 中 |
 | `src/player/player.css` | 播放器样式（`.gc-*` 是引擎要的类名，别改名） | 中 |
-| `src/player/player.js` | 解码 → 调 `CardData.prepare` → 火漆交互 → 音乐盒 | 中 |
+| `src/player/player.js` | 解码 → 调 `CardData.prepare` → 火漆交互 → 调 `CardMusic` | 中 |
 | `src/maker/maker.html` | 生成器骨架 + 四个注入点 | 中 |
-| `src/maker/maker.js` | 表单状态、首屏加载页、二维码、分享图、存档 | 高 |
+| `src/maker/maker.js` | 表单状态、首屏加载页、二维码、分享图、音乐试听、存档 | 高 |
 | `src/maker/stage.js` | 3D 舞台控制器：写首版 card-data、等 `.gc[data-ready]`/引擎事件、更新/切模式/重播；失败原因收口（§6.22） | 高 |
 | `src/maker/stage.css` | 嵌在预览框里的 `.gc` 舞台样式（从 player.css 抽出，只留卡片） | 中 |
 | `src/maker/maker.css` | 生成器样式 + 首屏加载页 | 中 |
@@ -619,6 +620,43 @@ node tools/share-check.mjs   # 手机/桌面浮层、长按提示、真实下载
 
 ---
 
+### 6.24 背景音乐开关开着却没声音（2026-12-02）
+
+**症状**：生成器里「背景音乐」开着，打开卡片（或在生成器里预览）却听不到音乐；个别 iOS 上点完火漆也没声。
+
+**根因不是同一个，叠了四层：**
+
+1. **音乐只存在于 `player.js` 里。** 制作台改成「3D 舞台直接挂进 maker」后不再加载播放器，连「重播卡片」也不再有声音——生成器里的音乐开关变成了纯数据开关。
+2. **AudioContext 创建后没有 `resume()`。** 页面被 3D 编译阻塞、iOS 从后台回来时，context 可能是 `suspended`，代码却以为已经在播。
+3. **生成器开关 ≠ 播放器静音。** 播放器的 `card_sound` 会被 localStorage 记住；用户之前点过喇叭静音，换一张卡仍然静音，而制作台的开关还是开的。
+4. **iPhone 静音键**会让 Web Audio 静音（系统行为，代码无法绕过）。
+
+**修复：**
+
+| 位置 | 做法 |
+| --- | --- |
+| `src/shared/music.js` | 把音乐盒从 `player.js` 抽出来，播放器和生成器共用；创建后对 `suspended` 调 `resume()`，`resume` 成功后再排音符，避免把卡住期间几十秒的音一次性补出来 |
+| `src/player/player.js` | 改用 `CardMusic.create()`；`pointerdown` / `visibilitychange` 时 resume 或补启动；声音图标状态跟 `Music.muted` 同步，不再无条件画成静音 |
+| `src/maker/maker.html` / `maker.js` | 音乐面板增加「试听这段旋律 / 停止试听」；换旋律时接着播新曲；关掉开关、离开音乐面板、进入分享页、切后台都会停 |
+| `build/build.mjs` | `music.js` 同时进播放器和生成器的 `@@SHARED@@` |
+
+**为什么生成器不自动播**：浏览器只允许在用户手势里启动 AudioContext。页面一打开就 autoplay 一定会被拦；所以收件人页面是「点火漆」触发，生成器是「点试听」触发。这是平台限制，不是没接上。
+
+**验收**：
+
+```bash
+node tools/music-check.mjs   # 试听真的建 AudioContext + 排音符；换曲；停止；收件人点火漆后播放
+```
+
+**别做的事**：
+
+1. 别把音乐盒再写回 `player.js` 单文件；生成器还要用。
+2. 别在页面加载时直接 `Music.start()`；没有用户手势，iOS/Chrome 都会挂起。
+3. 别把「制作台开关」当成「播放器静音」；两者是两件事，排查时先看右上角喇叭和 `localStorage.card_sound`。
+4. 别用 `<audio>` 标签替代合成器；这套音乐没有音频文件，离线单文件也不该多出几 MB。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
@@ -656,6 +694,8 @@ node shot-maker.mjs out  # 生成器（离线单文件）：桌面预览（切�
 node shot-web.mjs out    # 生成器（线上版）：预览 iframe 走 src，切封面 / 切回上一个 / 分享态各截一张
 node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预览是不是完整的卡（§6.17）
 node accept.mjs          # 首屏五组断言：加载页→3D / 无 WebGL / 引擎 404 / 慢网 / 离线单文件（§6.22）
+node share-check.mjs     # 分享图浮层：手机/桌面、长按提示、下载落盘、toast 不被浮层挡住（§6.23）
+node music-check.mjs     # 音乐：生成器试听、换曲、停止；收件人点火漆后播放（§6.24）
 node live-check.mjs      # 线上烟测：真实域名加载页→3D + 无 WebGL 失败态
 node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
 node serve.mjs           # 本地起服务，打印局域网地址 + 二维码，手机同 Wi-Fi 扫开 /maker.html
@@ -680,6 +720,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 - [ ] 分享图 1080×1440，标题/二维码/文案不重叠
 - [ ] 手机宽度（390px）下生成器表单、预览不重叠；分享页底部那张卡**完整可见**、没有工具栏压在上面（验 6.17）
 - [ ] 分享面板只有「保存分享图」「复制贺卡链接」两个动作；点保存先出成图浮层，手机能长按、桌面不弹系统分享（验 6.23）
+- [ ] 音乐面板「试听」真的出声，换曲能接着播，关掉开关会停；收件人点火漆后音乐响起（验 6.24）
 - [ ] 打开没有 payload 的地址 → 显示"这封信没有找到"，不是白屏
 
 ---
