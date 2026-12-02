@@ -158,6 +158,12 @@
   var scVideo = $('#scVideo');
   var scLink = $('#scLink');
   var scClose = $('#scClose');
+  var rec = $('#rec');
+  var recLabel = $('#recLabel');
+  var recTime = $('#recTime');
+  var recFill = $('#recFill');
+  var recTip = $('#recTip');
+  var recCancel = $('#recCancel');
   var shareBlob = null;
   var shareName = '贺卡分享图.png';
 
@@ -195,45 +201,138 @@
 
   function makeSharePoster() {
     return new Promise(function (resolve) {
-      var W = 1080, H = 720;
+      // 4:5 竖版：上半是完整的贺卡（只放卡自己的内容），
+      // 下半是独立页脚（品牌 + 二维码）。二维码和品牌不压在内页上。
+      var W = 1080, H = 1350;
       var cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
       var g = cv.getContext('2d');
+      var cardBox = { x: 60, y: 110, w: 960, h: 640 };
+
+      function roundRect(x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        g.beginPath();
+        g.moveTo(x + r, y);
+        g.lineTo(x + w - r, y);
+        g.quadraticCurveTo(x + w, y, x + w, y + r);
+        g.lineTo(x + w, y + h - r);
+        g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        g.lineTo(x + r, y + h);
+        g.quadraticCurveTo(x, y + h, x, y + h - r);
+        g.lineTo(x, y + r);
+        g.quadraticCurveTo(x, y, x + r, y);
+        g.closePath();
+      }
 
       function paint() {
-        g.fillStyle = '#fbf7ee';
+        // 纸面底色 + 轻微暗角，让卡片像摆在桌上的一张实物
+        var bg = g.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#fbf6ea');
+        bg.addColorStop(0.56, '#f4ebdc');
+        bg.addColorStop(1, '#ebe0ce');
+        g.fillStyle = bg;
+        g.fillRect(0, 0, W, H);
+        var glow = g.createRadialGradient(W / 2, H * 0.34, 60, W / 2, H * 0.34, H * 0.82);
+        glow.addColorStop(0, 'rgba(255,255,255,.6)');
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = glow;
         g.fillRect(0, 0, W, H);
 
-        // 整张跨页插画：左页插画 + 右页空白信纸；字写在右页上，像真的摊开这张卡
-        var src = (window.CARD_INSIDE_ART || {})[t.id] || art[t.id] || '';
-        if (src) { try { g.drawImage(img, 0, 0, W, H); } catch (e) {} }
+        // 卡片本体：阴影 + 圆角裁切，和页脚明确分开
+        g.save();
+        g.shadowColor = 'rgba(72,48,28,.32)';
+        g.shadowBlur = 44;
+        g.shadowOffsetY = 20;
+        roundRect(cardBox.x, cardBox.y, cardBox.w, cardBox.h, 5);
+        g.fillStyle = '#fbf7ee';
+        g.fill();
+        g.restore();
 
+        g.save();
+        roundRect(cardBox.x, cardBox.y, cardBox.w, cardBox.h, 5);
+        g.clip();
+        if (img && img.naturalWidth) {
+          try { g.drawImage(img, cardBox.x, cardBox.y, cardBox.w, cardBox.h); } catch (e) {}
+        }
+        g.restore();
+        g.save();
+        roundRect(cardBox.x, cardBox.y, cardBox.w, cardBox.h, 5);
+        g.strokeStyle = 'rgba(60,42,26,.16)';
+        g.lineWidth = 1;
+        g.stroke();
+        g.restore();
+
+        // 卡内文字只写「致 X / 正文 / 落款」，全部落在右页信纸上
+        var cx = cardBox.x + cardBox.w * 0.75;
+        var name = to || '你';
+        if (name.length > 10) name = name.slice(0, 10) + '…';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillStyle = '#241b14';
-        var name = to || '你';
-        if (name.length > 10) name = name.slice(0, 10) + '…';
-        g.font = '400 42px "Kaiti SC","STKaiti","KaiTi",serif';
-        g.fillText('致 ' + name, 800, 132);
+        g.font = '400 38px "Kaiti SC","STKaiti","KaiTi",serif';
+        g.fillText('致 ' + name, cx, cardBox.y + cardBox.h * 0.18);
 
-        g.font = '400 25px "Kaiti SC","STKaiti","KaiTi",serif';
+        g.font = '400 22px "Kaiti SC","STKaiti","KaiTi",serif';
         g.fillStyle = 'rgba(36,27,20,.86)';
-        var lines = wrapLines(g, msg || '', 380, 5);
-        lines.forEach(function (line, i) { g.fillText(line, 800, 205 + i * 42); });
+        var lines = wrapLines(g, msg || '', 350, 5);
+        var startY = cardBox.y + cardBox.h * 0.3;
+        lines.forEach(function (line, i) { g.fillText(line, cx, startY + i * 34); });
 
         if (from) {
-          g.font = '400 21px "Kaiti SC","STKaiti","KaiTi",serif';
+          g.font = '400 20px "Kaiti SC","STKaiti","KaiTi",serif';
           g.fillStyle = 'rgba(36,27,20,.6)';
-          g.fillText('—— ' + from, 800, 368);
+          var fromY = Math.min(cardBox.y + cardBox.h - 56, startY + (lines.length - 1) * 34 + 58);
+          g.fillText('—— ' + from, cx, fromY);
         }
 
-        // 二维码落在右页底部：扫一下就能打开这张卡
+        // 页脚：一条细线把卡片和「寄出去的标记」分开
+        g.strokeStyle = 'rgba(70,50,32,.18)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(60, 846);
+        g.lineTo(1020, 846);
+        g.stroke();
+
+        g.textAlign = 'left';
+        g.textBaseline = 'alphabetic';
+        g.fillStyle = '#241b14';
+        g.font = '400 36px "Kaiti SC","STKaiti","KaiTi",serif';
+        g.fillText('拆念', 60, 930);
+
+        g.font = '400 16px "PingFang SC","Microsoft YaHei",sans-serif';
+        g.fillStyle = 'rgba(36,27,20,.56)';
+        g.fillText('一 封 会 拆 开 的 信', 60, 966);
+
+        g.font = '400 18px "Kaiti SC","STKaiti","KaiTi",serif';
+        g.fillStyle = 'rgba(36,27,20,.72)';
+        g.fillText('把想念，寄给想念的人', 60, 1018);
+
+        var d = new Date();
+        g.font = '400 13px "PingFang SC","Microsoft YaHei",sans-serif';
+        g.fillStyle = 'rgba(36,27,20,.44)';
+        g.fillText('写于 ' + d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()), 60, 1060);
+
+        // 二维码放在页脚右侧，不碰贺卡
+        var qr = 220, qx = 800, qy = 886;
+        g.save();
+        g.shadowColor = 'rgba(72,48,28,.16)';
+        g.shadowBlur = 18;
+        g.shadowOffsetY = 6;
+        roundRect(qx - 12, qy - 12, qr + 24, qr + 24, 8);
+        g.fillStyle = '#fffdf7';
+        g.fill();
+        g.restore();
         try {
-          window.CardQR.paint(g, location.href, 760, 405, 260, { ink: '#241b14', bg: '#fdfaf3', quiet: 2, ec: 'L' });
+          window.CardQR.paint(g, location.href, qx, qy, qr, {
+            ink: '#241b14', bg: '#fffdf7', quiet: 2, ec: 'L'
+          });
         } catch (e) {}
+
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
         g.font = '400 14px "PingFang SC","Microsoft YaHei",sans-serif';
-        g.fillStyle = 'rgba(36,27,20,.5)';
-        g.fillText('扫码打开这封信', 890, 690);
+        g.fillStyle = 'rgba(36,27,20,.52)';
+        g.fillText('扫码拆开这封信', qx + qr / 2, qy + qr + 40);
 
         cv.toBlob(function (blob) {
           resolve({ blob: blob, url: cv.toDataURL('image/png') });
@@ -301,7 +400,38 @@
     }
   }
 
+  var recActive = false;
+
+  function recClock(ms) {
+    var s = Math.max(0, Math.min(6, ms / 1000));
+    recTime.textContent = '0:0' + Math.floor(s);
+    recFill.style.width = ((s / 6) * 100).toFixed(1) + '%';
+  }
+
+  function showRec(label, tip) {
+    rec.hidden = false;
+    rec.removeAttribute('data-done');
+    recLabel.textContent = label;
+    recTip.textContent = tip;
+    recClock(0);
+    document.body.classList.add('is-recording');
+  }
+
+  function hideRec() {
+    rec.hidden = true;
+    document.body.classList.remove('is-recording');
+  }
+
+  function reopenShare(hint) {
+    sc.hidden = false;
+    document.body.classList.add('is-sharing');
+    scVideo.disabled = false;
+    scHint.textContent = hint;
+    scClose.focus();
+  }
+
   function recordVideo() {
+    if (recActive) return;
     var canvas = document.querySelector('.gc-canvas');
     if (!canvas || !canvas.captureStream || !window.MediaRecorder) {
       scHint.textContent = '这个浏览器不支持录制，先保存图片吧';
@@ -318,26 +448,21 @@
     for (var i = 0; i < types.length; i++) {
       if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
     }
-    var rec;
+    var recorder;
     try {
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : undefined);
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : undefined);
     } catch (e) {
       scHint.textContent = '这个浏览器不支持录制，先保存图片吧';
       return;
     }
+
     var chunks = [];
-    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.onstop = function () {
-      stream.getTracks().forEach(function (track) { try { track.stop(); } catch (e) {} });
-      var type = rec.mimeType || mime || 'video/webm';
-      var blob = new Blob(chunks, { type: type });
-      var ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
-      saveBlob(blob, '贺卡-' + (to || '你') + '-' + stamp() + '.' + ext);
-      sc.hidden = false;
-      document.body.classList.add('is-sharing');
-      scHint.textContent = '视频已保存；如果没开始下载，再点一次';
-      scVideo.disabled = false;
-    };
+    var tick = null;
+    var stopTimer = null;
+    var startAt = 0;
+    var cancelled = false;
+    var finished = false;
+    recActive = true;
 
     sc.hidden = true;
     document.body.classList.remove('is-sharing');
@@ -346,9 +471,90 @@
       window.__GC_STAGE.turnTo('front');
       window.__GC_STAGE.setOpen(false);
     }
-    try { rec.start(); } catch (e) { scVideo.disabled = false; return; }
-    setTimeout(function () { if (window.__GC_STAGE) window.__GC_STAGE.setOpen(true); }, 350);
-    setTimeout(function () { try { rec.stop(); } catch (e) {} }, 5600);
+    showRec('准备录制', '正在准备画面，请稍候');
+
+    function cleanup() {
+      clearInterval(tick);
+      clearTimeout(stopTimer);
+      stream.getTracks().forEach(function (track) { try { track.stop(); } catch (e) {} });
+    }
+
+    function finish(saved) {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      recActive = false;
+      if (saved) {
+        recClock(6000);
+        rec.setAttribute('data-done', '');
+        recLabel.textContent = '已保存';
+        recTip.textContent = '视频已保存，正在回到分享页';
+        setTimeout(function () {
+          hideRec();
+          reopenShare('视频已保存；如果没有开始下载，再点一次');
+        }, 850);
+      } else {
+        hideRec();
+        reopenShare('已取消录制');
+      }
+    }
+
+    function fail(message) {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      recActive = false;
+      hideRec();
+      reopenShare(message);
+    }
+
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = function () {
+      if (cancelled) return finish(false);
+      var type = recorder.mimeType || mime || 'video/webm';
+      var blob = new Blob(chunks, { type: type });
+      if (!blob.size) return fail('录制没有产生视频，再试一次');
+      var ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+      saveBlob(blob, '贺卡-' + (to || '你') + '-' + stamp() + '.' + ext);
+      finish(true);
+    };
+
+    // 取消：还没开始就立即收尾；已经开始就停录，onstop 里不会保存
+    recCancel.onclick = function () {
+      if (!recActive || finished) return;
+      cancelled = true;
+      recLabel.textContent = '正在取消';
+      recTip.textContent = '这段不会保存';
+      if (recorder.state && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch (e) { finish(false); }
+      } else {
+        finish(false);
+      }
+    };
+
+    // 先让用户看清「准备录制」，再开录；0.32s 后卡片才打开，开头不会只剩半张
+    setTimeout(function () {
+      if (finished || !recActive) return;
+      try { recorder.start(); } catch (e) {
+        fail('这个浏览器没能开始录制，先保存图片吧');
+        return;
+      }
+      startAt = performance.now();
+      recClock(0);
+      recLabel.textContent = '正在录制';
+      recTip.textContent = '正在录下卡片打开的过程，请保持页面打开';
+      tick = setInterval(function () {
+        if (!finished) recClock(performance.now() - startAt);
+      }, 100);
+      stopTimer = setTimeout(function () {
+        if (!finished) {
+          try { recorder.stop(); } catch (e) { finish(false); }
+        }
+      }, 5600);
+      setTimeout(function () {
+        if (!finished && window.__GC_STAGE) window.__GC_STAGE.setOpen(true);
+      }, 350);
+    }, 320);
   }
 
   if (sc) {

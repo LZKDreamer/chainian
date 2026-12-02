@@ -1,12 +1,18 @@
-/* 收件人分享验收：打开卡片 -> 点分享 -> 生成 1080×1440 图片 -> 真的落盘。
+/* 收件人分享验收：打开卡片 -> 点分享 -> 生成 1080×1350 图片 -> 真的落盘；
+ * 再验 6 秒录制有没有可见状态、进度和取消。
  *
  *   node sharecard-check.mjs
  */
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import sharp from 'sharp';
+
+const require = createRequire(import.meta.url);
+const jsQR = require('jsqr');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.join(ROOT, 'dist/site');
@@ -64,7 +70,7 @@ check(btn.w > 0, '分享按钮在卡片工具栏里可见');
 await page.click('#cardShare');
 await page.waitForFunction(() => {
   const img = document.getElementById('scImg');
-  return !img.hidden && img.naturalWidth === 1080 && img.naturalHeight === 720;
+  return !img.hidden && img.naturalWidth === 1080 && img.naturalHeight === 1350;
 }, { timeout: 15000 });
 await sleep(300);
 const state = await page.evaluate(() => ({
@@ -73,7 +79,7 @@ const state = await page.evaluate(() => ({
   video: !document.getElementById('scVideo').hidden,
   text: document.getElementById('sc').textContent,
 }));
-check(state.src.startsWith('data:image/png'), '分享图是 1080×720 的 PNG');
+check(state.src.startsWith('data:image/png'), '分享图是 1080×1350 的 PNG');
 check(!state.disabled, '保存按钮已可用');
 check(!/小红书|微信|朋友圈/.test(state.text), '分享面板没有平台引导文案');
 await page.screenshot({ path: path.join(outDir, 'card-share.png') });
@@ -89,12 +95,40 @@ check(files.length === 1, '保存图片真的落盘（' + (files[0] || '没有�
 if (files[0]) {
   const size = fs.statSync(path.join(dlDir, files[0])).size;
   check(size > 50000, '图片不是空图（' + Math.round(size / 1024) + 'KB）');
+
+  // 二维码必须在页脚（y > 700），而且真的能扫回这张卡
+  const raw = await sharp(path.join(dlDir, files[0])).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const code = jsQR(new Uint8ClampedArray(raw.data), raw.info.width, raw.info.height);
+  const href = await page.evaluate(() => location.href);
+  check(!!code, '分享图里的二维码能被解码');
+  if (code) {
+    check(code.data === href, '二维码指向当前卡片链接');
+    check(code.location.topLeftCorner.y > 700, '二维码在卡片下方页脚，不压内页');
+  }
 }
 
 // 录 6 秒视频
 if (state.video) {
   await page.click('#scVideo');
-  await sleep(7500);
+  await page.waitForSelector('#rec', { visible: true, timeout: 5000 });
+  await sleep(1500);
+  const live = await page.evaluate(() => ({
+    label: document.getElementById('recLabel').textContent,
+    time: document.getElementById('recTime').textContent,
+    fill: parseFloat(getComputedStyle(document.getElementById('recFill')).width) || 0,
+    tip: document.getElementById('recTip').textContent,
+    cancel: !!document.getElementById('recCancel').offsetParent,
+    sheetHidden: document.getElementById('sc').hidden,
+  }));
+  check(live.label === '正在录制', '录制时显示「正在录制」状态');
+  check(live.time !== '0:00', '录制计时在走（' + live.time + '）');
+  check(live.fill > 20, '录制进度条在走（' + Math.round(live.fill) + 'px）');
+  check(live.cancel, '录制时有取消按钮');
+  check(live.sheetHidden, '录制时分享面板让出画面');
+  await page.screenshot({ path: path.join(outDir, 'recording.png') });
+
+  await page.waitForFunction(() => document.getElementById('rec').hidden, { timeout: 12000 });
+  await page.waitForFunction(() => !document.getElementById('sc').hidden, { timeout: 5000 });
   const vids = fs.readdirSync(dlDir).filter((f) => /\.(webm|mp4)$/.test(f));
   check(vids.length === 1, '录 6 秒视频真的落盘（' + (vids[0] || '没有文件') + '）');
   if (vids[0]) {
@@ -102,6 +136,18 @@ if (state.video) {
     check(vs > 10000, '视频不是空文件（' + Math.round(vs / 1024) + 'KB）');
   }
   check(!(await page.$eval('#sc', (e) => e.hidden)), '录完视频分享面板回到前台');
+
+  // 取消：不产生第二个视频，回到分享面板
+  const beforeCancel = vids.length;
+  await page.click('#scVideo');
+  await page.waitForSelector('#rec', { visible: true, timeout: 5000 });
+  await sleep(700);
+  await page.click('#recCancel');
+  await page.waitForFunction(() => document.getElementById('rec').hidden, { timeout: 5000 });
+  await page.waitForFunction(() => !document.getElementById('sc').hidden, { timeout: 5000 });
+  const afterCancel = fs.readdirSync(dlDir).filter((f) => /\.(webm|mp4)$/.test(f)).length;
+  check(afterCancel === beforeCancel, '取消录制不产生视频');
+  check(/取消/.test(await page.$eval('#scHint', (e) => e.textContent)), '取消后回到分享面板并提示');
 } else {
   console.log('  - 当前浏览器不支持 canvas 录制，跳过视频');
 }

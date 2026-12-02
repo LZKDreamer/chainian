@@ -97,6 +97,23 @@
   </div>
 </div>
 
+<!-- 录制状态：只录画布，不录这层；它的作用是让人知道正在录、录到哪了、能不能取消 -->
+<div class="rec" id="rec" role="group" aria-label="录制状态" aria-live="polite" hidden>
+  <div class="rec__track"><i class="rec__fill" id="recFill"></i></div>
+  <div class="rec__top">
+    <div class="rec__pill">
+      <span class="rec__dot" aria-hidden="true"></span>
+      <span id="recLabel">准备录制</span>
+      <span class="rec__time" id="recTime">0:00</span>
+      <span class="rec__total">/ 0:06</span>
+    </div>
+  </div>
+  <div class="rec__foot">
+    <p class="rec__tip" id="recTip">正在准备画面，请稍候</p>
+    <button class="rec__cancel" id="recCancel" type="button">取消</button>
+  </div>
+</div>
+
 <div class="notice" id="notice" hidden>
   <div class="notice__box">
     <p class="notice__title">这封信没有找到</p>

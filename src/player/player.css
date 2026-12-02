@@ -259,8 +259,46 @@ body.is-embed .sound{background:rgba(255,252,246,.86);-webkit-backdrop-filter:no
   .sc__hint{font-size:12.5px}
 }
 
+/* ---------------------------------------------------------------- 录制提示 */
+.rec{position:fixed;inset:0;z-index:40;pointer-events:none;display:flex;flex-direction:column;
+  justify-content:space-between;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 22px)}
+.rec[hidden]{display:none}
+.rec::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(24,15,9,.34) 0%,rgba(24,15,9,0) 24%,rgba(24,15,9,0) 72%,rgba(24,15,9,.44) 100%)}
+.rec__track{position:absolute;left:0;right:0;top:0;height:3px;background:rgba(255,255,255,.22)}
+.rec__fill{display:block;width:0;height:100%;background:#ff5a4e;transition:width .12s linear}
+.rec[data-done] .rec__fill{background:#8fd0a0}
+.rec__top{position:relative;display:flex;justify-content:center}
+.rec__pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
+  background:rgba(28,19,13,.72);color:#fffaf3;font-size:12px;letter-spacing:.08em;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:0 8px 24px -12px rgba(0,0,0,.5)}
+.rec__dot{width:7px;height:7px;border-radius:50%;background:#ff5a4e;
+  animation:recPulse 1.5s ease-out infinite}
+.rec[data-done] .rec__dot{background:#8fd0a0;animation:none}
+@keyframes recPulse{
+  0%{box-shadow:0 0 0 0 rgba(255,90,78,.55)}
+  70%{box-shadow:0 0 0 7px rgba(255,90,78,0)}
+  100%{box-shadow:0 0 0 0 rgba(255,90,78,0)}
+}
+.rec__time,.rec__total{font-variant-numeric:tabular-nums}
+.rec__time{font-weight:600}
+.rec__total{opacity:.58}
+.rec__foot{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px}
+.rec__tip{margin:0;max-width:calc(100vw - 48px);color:#fffaf3;font-size:12.5px;letter-spacing:.06em;
+  line-height:1.6;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.rec__cancel{pointer-events:auto;min-height:38px;padding:0 18px;border:1px solid rgba(255,250,243,.45);
+  border-radius:999px;background:rgba(28,19,13,.42);color:#fffaf3;font-family:inherit;
+  font-size:12px;letter-spacing:.08em;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.rec__cancel:active{background:rgba(28,19,13,.62)}
+.rec[data-done] .rec__cancel{display:none}
+/* 录制时把工具栏和提示收起来，画面干净，也不误触 */
+body.is-recording .gc-dock,body.is-recording .gc-hint,body.is-recording .sound{
+  opacity:0;pointer-events:none}
+
 @media (prefers-reduced-motion:reduce){
   .gc-dock,.gc-hint,.gc-canvas,.gc-head,.veil{transition:none}
   .veil__to,.veil__hint,.env{animation-duration:.01s}
   .seal__half{transition-duration:.01s}
+  .rec__dot{animation:none}
 }
