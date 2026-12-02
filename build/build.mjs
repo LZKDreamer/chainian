@@ -33,6 +33,7 @@ const playerCss = read('src/player/player.css');
 const playerJs = read('src/player/player.js');
 const codec = read('src/shared/codec.js');
 const cardData = read('src/shared/card-data.js');
+const music = read('src/shared/music.js');
 const qrcode = read('src/shared/qrcode.js');
 const qrPaint = read('src/shared/qr-paint.js');
 const makerTpl = read('src/maker/maker.html');
@@ -112,7 +113,8 @@ function playerHtml({ mode }) {
       : `window.CARD_ART_PREVIEW=window.CARD_ART;\n`) +
     `window.CARD_INSIDE_ART=${JSON.stringify(insideArt)};\n` +
     codec +
-    '\n' + cardData;
+    '\n' + cardData +
+    '\n' + music;
 
   let html = playerTpl
     .replace('/*@@STYLE@@*/', () => css)
@@ -294,7 +296,7 @@ function writeMaker({ mode }) {
     .replace('/*@@STYLE@@*/', () => makerCss)
     .replace('/*@@STAGE_STYLE@@*/', () => stageCss)
     .replace('/*@@DATA@@*/', () => data)
-    .replace('/*@@SHARED@@*/', () => qrcode + '\n' + qrPaint + '\n' + codec)
+    .replace('/*@@SHARED@@*/', () => qrcode + '\n' + qrPaint + '\n' + codec + '\n' + music)
     .replace('/*@@CARD_DATA@@*/', () => cardData)
     .replace('/*@@STAGE@@*/', () => stageJs)
     .replace('/*@@MAKER@@*/', () => makerJs);

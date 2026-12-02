@@ -132,164 +132,19 @@
     }
   });
 
-  // ---------------------------------------------------------------- 声音
-  var Music = (function () {
-    var ctx, master, verb, on = false, timer = null, next = 0, step = 0, started = false;
-    var muted = false;
-    try { muted = localStorage.getItem('card_sound') === '0'; } catch (e) {}
+  // 背景音乐：与生成器试听共用一份合成器（src/shared/music.js）
+  var Music = window.CardMusic.create();
 
-    var TRACKS = {
-      musicbox: { chords: [[60,64,67,72],[59,62,67,71],[57,60,64,69],[57,60,65,69]], pattern: [0,2,3,1,2,0,1,3], melody: [79,76,81,84,79,76,74,76], beat: 0.82, gain: 0.16 },
-      starlight: { chords: [[57,60,64,69],[53,57,60,65],[55,59,62,67],[52,55,59,64]], pattern: [0,2,1,3,2,1,0,2], melody: [76,72,79,81,76,74,72,69], beat: 1.02, gain: 0.12 },
-      celebrate: { chords: [[60,64,67,72],[55,59,62,67],[57,60,64,69],[53,57,60,65]], pattern: [0,1,2,3,2,1,3,2], melody: [84,81,79,76,79,81,84,86], beat: 0.64, gain: 0.13 }
-    };
-    var trackId = 'musicbox';
-    var trackEnabled = true;
+  function syncSound() {
+    if (Music.muted) soundBtn.setAttribute('data-muted', '');
+    else soundBtn.removeAttribute('data-muted');
+  }
 
-    function freq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-
-    function impulse(seconds) {
-      var rate = ctx.sampleRate, len = Math.floor(rate * seconds);
-      var buf = ctx.createBuffer(2, len, rate);
-      for (var c = 0; c < 2; c++) {
-        var d = buf.getChannelData(c);
-        for (var i = 0; i < len; i++) {
-          var k = i / len;
-          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - k, 2.6) * (1 - k * 0.2);
-        }
-      }
-      return buf;
-    }
-
-    function bell(at, midi, gain, dur) {
-      var g = ctx.createGain();
-      var f = freq(midi);
-      [[1, 1], [2.001, 0.34], [3.01, 0.12], [4.02, 0.05]].forEach(function (p) {
-        var o = ctx.createOscillator();
-        var og = ctx.createGain();
-        o.type = 'sine';
-        o.frequency.value = f * p[0];
-        og.gain.value = p[1];
-        o.connect(og); og.connect(g);
-        o.start(at); o.stop(at + dur + 0.1);
-      });
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(gain, at + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-      var out = ctx.createGain();
-      out.gain.value = 1;
-      g.connect(out); out.connect(master); out.connect(verb);
-      return out;
-    }
-
-    function schedule() {
-      var look = 0.45;
-      while (next < ctx.currentTime + look) {
-        var track = TRACKS[trackId] || TRACKS.musicbox;
-        var bar = Math.floor(step / 8) % 4;
-        var idx = step % 8;
-        var chord = track.chords[bar];
-        var note = chord[track.pattern[idx]];
-        bell(next, note, track.gain, 1.9);
-        if (idx === 0 || idx === 4) bell(next, chord[0] - 12, 0.1, 2.6);
-        if (idx === 2 || idx === 6) bell(next + track.beat * 0.02, track.melody[(Math.floor(step / 8) + idx) % track.melody.length], 0.075, 2.4);
-        next += track.beat / 2;
-        step++;
-      }
-    }
-
-    function up() {
-      if (started || muted || !trackEnabled) return;
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      master = ctx.createGain();
-      master.gain.value = 0;
-      master.connect(ctx.destination);
-      verb = ctx.createConvolver();
-      verb.buffer = impulse(2.6);
-      var wet = ctx.createGain();
-      wet.gain.value = 0.5;
-      verb.connect(wet); wet.connect(ctx.destination);
-      started = true;
-      next = ctx.currentTime + 0.15;
-      step = 0;
-      schedule();
-      timer = setInterval(schedule, 120);
-      master.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 3.2);
-      on = true;
-    }
-
-    function down() {
-      if (!started) return;
-      master.gain.cancelScheduledValues(ctx.currentTime);
-      master.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
-      on = false;
-      var c = ctx;
-      setTimeout(function () { clearInterval(timer); try { c.close(); } catch (e) {} }, 900);
-      started = false;
-    }
-
-    function crack() {
-      if (muted) return;
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      var c = ctx || new AC();
-      var t0 = c.currentTime;
-      // 蜡裂：一小段带通噪声
-      var len = Math.floor(c.sampleRate * 0.28);
-      var buf = c.createBuffer(1, len, c.sampleRate);
-      var d = buf.getChannelData(0);
-      for (var i = 0; i < len; i++) {
-        var k = i / len;
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - k, 6) * (k < 0.02 ? k / 0.02 : 1);
-      }
-      var src = c.createBufferSource();
-      src.buffer = buf;
-      var bp = c.createBiquadFilter();
-      bp.type = 'bandpass'; bp.frequency.value = 1650; bp.Q.value = 1.1;
-      var g = c.createGain(); g.gain.value = 0.5;
-      src.connect(bp); bp.connect(g); g.connect(c.destination);
-      src.start(t0);
-      // 一声很轻的木头闷响
-      var o = c.createOscillator(); o.type = 'sine';
-      o.frequency.setValueAtTime(120, t0); o.frequency.exponentialRampToValueAtTime(58, t0 + 0.18);
-      var og = c.createGain();
-      og.gain.setValueAtTime(0.0001, t0);
-      og.gain.exponentialRampToValueAtTime(0.22, t0 + 0.01);
-      og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
-      o.connect(og); og.connect(c.destination);
-      o.start(t0); o.stop(t0 + 0.34);
-      if (!ctx) setTimeout(function () { try { c.close(); } catch (e) {} }, 800);
-    }
-
-    return {
-      start: function () { if (muted || !trackEnabled) return; try { up(); } catch (e) {} },
-      setTrack: function (id, enabled) {
-        var nextId = TRACKS[id] ? id : 'musicbox';
-        var changed = nextId !== trackId || trackEnabled !== !!enabled;
-        trackId = nextId;
-        trackEnabled = !!enabled;
-        if (changed && started) { down(); if (trackEnabled && !muted) setTimeout(up, 80); }
-      },
-      stop: function () { try { down(); } catch (e) {} },
-      toggle: function () {
-        muted = !muted;
-        try { localStorage.setItem('card_sound', muted ? '0' : '1'); } catch (e) {}
-        if (muted) { this.stop(); } else { this.start(); }
-        return muted;
-      },
-      get muted() { return muted; },
-      get playing() { return on; },
-      crack: crack
-    };
-  })();
-
-  if (Music.muted) soundBtn.setAttribute('data-muted', '');
+  syncSound();
 
   soundBtn.addEventListener('click', function () {
-    var m = Music.toggle();
-    if (m) soundBtn.setAttribute('data-muted', ''); else soundBtn.removeAttribute('data-muted');
+    Music.toggle();
+    syncSound();
   });
 
   // ---------------------------------------------------------------- 拆火漆
@@ -324,7 +179,7 @@
     body.classList.remove('stage-seal');
     body.classList.add('stage-card');
     soundBtn.hidden = false;
-    soundBtn.setAttribute('data-muted', '');
+    syncSound();
   }
 
   function open(quiet) {
@@ -340,6 +195,7 @@
       if (card.music !== '0') Music.start();
     }
     soundBtn.hidden = false;
+    syncSound();
     setTimeout(function () { env.classList.add('is-open'); }, 80);
     // 封舌一掀起来就开始退场，不让画面停在“空白信封”上
     setTimeout(function () { veil.classList.add('is-going'); }, 600);
@@ -368,7 +224,7 @@
     body.classList.remove('stage-seal');
     body.classList.add('stage-card');
     soundBtn.hidden = false;
-    soundBtn.setAttribute('data-muted', '');
+    syncSound();
   } else if (direct) {
     // 预览里首页就是卡：不再有「轻触火漆，拆开这封信」这一步（is-embed 也把提示收起来了）
     reveal();
@@ -383,9 +239,19 @@
     });
   }
 
+  // 自动播放兜底：iOS / 省电模式下 context 可能被挂起；第一次触碰时再 resume 一次。
+  // 如果点击火漆那一下被浏览器拦了，下一次点屏幕也会把音乐接上。
+  document.addEventListener('pointerdown', function (e) {
+    if (!broken || Music.muted) return;
+    if (e.target && e.target.closest && e.target.closest('#sound')) return;
+    if (Music.playing) Music.resume();
+    else if (card.music !== '0') Music.start();
+  }, { passive: true });
+
   // 从后台回来时，别让音频卡在静音
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) return;
-    if (broken && !Music.muted && !Music.playing) Music.start();
+    if (document.hidden || !broken || Music.muted) return;
+    if (!Music.playing) Music.start();
+    else Music.resume();
   });
 })();
