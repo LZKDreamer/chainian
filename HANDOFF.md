@@ -744,11 +744,12 @@ node tools/legacy-check.mjs   # 去掉 inset / aspect-ratio 强制走兜底：�
 | 录制格式 | 逐个真构造 `MediaRecorder`（mp4 / webm / 默认），不再只信 `isTypeSupported` |
 | 不支持时 | 隐藏「录 6 秒视频」，显示 `.sc__note`：说明浏览器拦截，可用手机自带录屏或保存图片 |
 | 面板隐藏 | `.sc [hidden]{display:none!important}`，保证 `hidden` 不会被 `.sc__btn` 的 `display:flex` 盖掉 |
+| 下载兜底 | 点分享图打开全屏大图（`#view`），长按保存到相册；夸克下载器连 data: 也拦时仍有一条能走的路 |
 
 **验收**：
 
 ```bash
-node tools/sharecard-check.mjs               # 正常：JPEG 保存落盘 + 页脚二维码 + 录制 UI / 视频 / 取消
+node tools/sharecard-check.mjs               # 正常：JPEG 保存落盘 + 页脚二维码 + 点图看大图 + 录制 UI / 视频 / 取消
 node tools/sharecard-check.mjs --no-capture  # 模拟夸克空流：录制键收起 + 出现说明 + 图片仍能保存
 ```
 

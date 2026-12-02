@@ -159,6 +159,9 @@
   var scVideoNote = $('#scVideoNote');
   var scLink = $('#scLink');
   var scClose = $('#scClose');
+  var view = $('#view');
+  var viewImg = $('#viewImg');
+  var viewClose = $('#viewClose');
   var rec = $('#rec');
   var recLabel = $('#recLabel');
   var recTime = $('#recTime');
@@ -411,8 +414,23 @@
     scClose.focus();
   }
 
+  function openView() {
+    if (!shareUrl) return;
+    viewImg.src = shareUrl;
+    view.hidden = false;
+    viewClose.focus();
+  }
+
+  function closeView() {
+    if (!view || view.hidden) return;
+    view.hidden = true;
+    viewImg.removeAttribute('src');
+    if (!sc.hidden) scImg.focus();
+  }
+
   function closeShare() {
     if (!sc || sc.hidden) return;
+    closeView();
     sc.hidden = true;
     document.body.classList.remove('is-sharing');
     scImg.removeAttribute('src');
@@ -617,8 +635,13 @@
     $('#cardShare').addEventListener('click', openShare);
     scClose.addEventListener('click', closeShare);
     sc.addEventListener('click', function (e) { if (e.target === sc) closeShare(); });
+    scImg.addEventListener('click', openView);
+    viewClose.addEventListener('click', closeView);
+    view.addEventListener('click', function (e) { if (e.target === view) closeView(); });
     document.addEventListener('keydown', function (e) {
-      if (!sc.hidden && e.key === 'Escape') { e.preventDefault(); closeShare(); }
+      if (e.key !== 'Escape') return;
+      if (!view.hidden) { e.preventDefault(); closeView(); return; }
+      if (!sc.hidden) { e.preventDefault(); closeShare(); }
     });
     scSave.addEventListener('click', function () {
       if (shareUrl) saveDataUrl(shareUrl, shareName);

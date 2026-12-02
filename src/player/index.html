@@ -88,7 +88,7 @@
       <img id="scImg" alt="贺卡分享图" hidden>
       <p class="sc__state" id="scState">正在生成分享图…</p>
     </div>
-    <p class="sc__hint" id="scHint">手机上长按图片也能保存</p>
+    <p class="sc__hint" id="scHint">手机上长按图片也能保存；点图片可放大</p>
     <p class="sc__note" id="scVideoNote" hidden>这个浏览器不支持直接录制视频（常见于夸克等浏览器的广告过滤）。可以先用手机自带录屏，或保存图片。</p>
     <div class="sc__actions">
       <button class="sc__btn sc__btn--main" id="scSave" type="button" disabled>保存图片</button>
@@ -96,6 +96,13 @@
       <button class="sc__btn" id="scLink" type="button">复制链接</button>
     </div>
   </div>
+</div>
+
+<!-- 看大图：下载被浏览器拦住时，长按这里保存是最稳的兜底 -->
+<div class="view" id="view" hidden>
+  <img id="viewImg" alt="贺卡分享图">
+  <button class="view__close" id="viewClose" type="button" aria-label="关闭大图">✕</button>
+  <p class="view__hint">长按图片保存到相册</p>
 </div>
 
 <!-- 录制状态：只录画布，不录这层；它的作用是让人知道正在录、录到哪了、能不能取消 -->

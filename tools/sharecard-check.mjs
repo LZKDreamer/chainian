@@ -1,4 +1,4 @@
-/* 收件人分享验收：打开卡片 -> 点分享 -> 生成 1080×1350 图片 -> 真的落盘；
+/* 收件人分享验收：打开卡片 -> 点分享 -> 生成 1080×1350 JPEG -> 点图看大图 -> 真的落盘；
  * 再验 6 秒录制有没有可见状态、进度和取消。
  *
  *   node sharecard-check.mjs                 # 正常录制
@@ -98,6 +98,15 @@ if (noCapture) {
   check(await page.$eval('#scVideoNote', (e) => e.hidden), '能录制时不显示「不支持录制」提示');
 }
 await page.screenshot({ path: path.join(outDir, 'card-share.png') });
+
+// 点图看大图：下载被浏览器拦住时，长按大图保存
+await page.click('#scImg');
+await page.waitForSelector('#view', { visible: true, timeout: 3000 });
+const viewer = await page.$eval('#viewImg', (e) => ({ src: e.src.slice(0, 22), w: e.naturalWidth }));
+check(viewer.src.startsWith('data:image/jpeg') && viewer.w === 1080, '点图片能打开 1080 宽的大图');
+await page.screenshot({ path: path.join(outDir, 'view.png') });
+await page.$eval('#viewClose', (e) => e.click());
+await page.waitForFunction(() => document.getElementById('view').hidden, { timeout: 3000 });
 
 await page.click('#scSave');
 let files = [];
