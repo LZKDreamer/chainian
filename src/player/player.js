@@ -224,16 +224,16 @@
         if (from) {
           g.font = '400 21px "Kaiti SC","STKaiti","KaiTi",serif';
           g.fillStyle = 'rgba(36,27,20,.6)';
-          g.fillText('—— ' + from, 800, 452);
+          g.fillText('—— ' + from, 800, 368);
         }
 
         // 二维码落在右页底部：扫一下就能打开这张卡
         try {
-          window.CardQR.paint(g, location.href, 855, 495, 160, { ink: '#241b14', bg: '#fdfaf3', quiet: 2 });
+          window.CardQR.paint(g, location.href, 760, 405, 260, { ink: '#241b14', bg: '#fdfaf3', quiet: 2, ec: 'L' });
         } catch (e) {}
         g.font = '400 14px "PingFang SC","Microsoft YaHei",sans-serif';
         g.fillStyle = 'rgba(36,27,20,.5)';
-        g.fillText('扫码打开这封信', 935, 676);
+        g.fillText('扫码打开这封信', 890, 690);
 
         cv.toBlob(function (blob) {
           resolve({ blob: blob, url: cv.toDataURL('image/png') });

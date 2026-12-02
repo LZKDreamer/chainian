@@ -145,11 +145,11 @@ cd vendor/renderer && npm install && \
 | `src/shared/qrcode.js` | 二维码矩阵（vendored，MIT，勿改） | 不动 |
 | `src/shared/qr-paint.js` | 把矩阵画成圆角码 | 低 |
 | `src/shared/card-data.js` | card 对象 → 引擎 card-data；播放器和制作台共用（图片、内页图、lift、特效） | 中 |
-| `src/shared/music.js` | 音乐盒合成器；播放器与生成器试听共用（静音偏好、suspended 兜底、换曲） | 中 |
+| `src/shared/music.js` | 音乐盒合成器；播放器与生成器试听共用（静音偏好、suspended 兜底、换曲、分享视频的音频轨） | 中 |
 | `src/shared/themes.json` | **7 套封面的全部参数**（纸张/工艺/烫金/特效/示例文案） | 高 |
 | `src/player/index.html` | 播放器骨架 + 火漆遮罩 DOM + 四个注入点 | 中 |
 | `src/player/player.css` | 播放器样式（`.gc-*` 是引擎要的类名，别改名） | 中 |
-| `src/player/player.js` | 解码 → 调 `CardData.prepare` → 火漆交互 → 调 `CardMusic` | 中 |
+| `src/player/player.js` | 解码 → 调 `CardData.prepare` → 火漆交互 → 调 `CardMusic` → 分享图 / 6 秒视频 | 中 |
 | `src/maker/maker.html` | 生成器骨架 + 四个注入点 | 中 |
 | `src/maker/maker.js` | 表单状态、首屏加载页、二维码、分享图、音乐试听、存档 | 高 |
 | `src/maker/stage.js` | 3D 舞台控制器：写首版 card-data、等 `.gc[data-ready]`/引擎事件、更新/切模式/重播；失败原因收口（§6.22） | 高 |
@@ -637,7 +637,7 @@ node tools/share-check.mjs   # 手机/桌面浮层、长按提示、真实下载
 | --- | --- |
 | `src/shared/music.js` | 把音乐盒从 `player.js` 抽出来，播放器和生成器共用；创建后对 `suspended` 调 `resume()`，`resume` 成功后再排音符，避免把卡住期间几十秒的音一次性补出来 |
 | `src/player/player.js` | 改用 `CardMusic.create()`；`pointerdown` / `visibilitychange` 时 resume 或补启动；声音图标状态跟 `Music.muted` 同步，不再无条件画成静音 |
-| `src/maker/maker.html` / `maker.js` | 音乐面板增加「试听这段旋律 / 停止试听」；封面就绪后先尝试自动播放，被浏览器拦下时在预览底部显示「开启声音」补一次手势；换旋律时接着播新曲；关掉开关、进入分享页、切后台都会停 |
+| `src/maker/maker.html` / `maker.js` | 音乐面板增加「试听这段旋律 / 停止试听」；封面就绪后先尝试自动播放，被浏览器拦下时让底部音乐键呼吸提示；换旋律时接着播新曲；关掉开关、切后台会停，切工具 / 进分享页不再停 |
 | `build/build.mjs` | `music.js` 同时进播放器和生成器的 `@@SHARED@@` |
 
 **为什么不能保证自动播**：浏览器只允许在用户手势里启动有声播放，页面「加载完成」不算手势，所以 autoplay 一定会被拦（iOS / 微信 / 小红书更严）。现在的做法是：封面就绪后先尝试一次，浏览器允许就直接响；被拦就在预览底部显示「开启声音」，用户点一下补一次手势。收件人页面仍在「点火漆」时开始播放。
@@ -654,6 +654,38 @@ node tools/music-check.mjs   # 试听真的建 AudioContext + 排音符；换曲
 2. 别在页面加载时反复重试 `Music.start()`；没有用户手势，iOS/Chrome 都会挂起，还会刷控制台。
 3. 别把「制作台开关」当成「播放器静音」；两者是两件事，排查时先看右上角喇叭和 `localStorage.card_sound`。
 4. 别用 `<audio>` 标签替代合成器；这套音乐没有音频文件，离线单文件也不该多出几 MB。
+
+---
+
+### 6.25 收件人想发朋友圈 / 小红书（2026-12-02）
+
+**症状**：卡片是个 3D canvas，收件人想把它发出去，没有入口；直接 `canvas.toDataURL()` 拿到的是半张图或黑图。
+
+**根因**：渲染器只在 `?record` 模式开 `preserveDrawingBuffer`，正常页面里 WebGL 的 drawing buffer 合成后就被清掉，抓不到稳定画面。
+
+**方案：不抓 WebGL，改用 2D canvas 重新排版。**
+
+| 入口 | 做法 |
+| --- | --- |
+| 卡片底部工具栏 | 新增分享键（打开 / 翻面 / 分享） |
+| 保存图片 | 1080×720：取 `CARD_INSIDE_ART` 的跨页图，把「致 X / 正文 / 落款 / 二维码」画在右页信纸上；导出 PNG，手机可长按保存 |
+| 录 6 秒视频 | `canvas.captureStream(30)` + `MediaRecorder`，把卡片关→开录成 mp4/webm；`Music.stream()` 把音乐盒一起混进去 |
+| 复制链接 | 兜底，不依赖下载 |
+| 文案 | 不写「小红书 / 朋友圈 / 微信」；只说保存图片、录视频、复制链接 |
+
+**为什么没有 GIF**：GIF 需要调色板 + LZW 编码器，浏览器没有原生导出；6 秒视频已经覆盖「动起来」的需求，朋友圈 / 小红书都支持视频。要做 GIF 得再引入一个编码器并接受体积，单独排期。
+
+**验收**：
+
+```bash
+node tools/sharecard-check.mjs   # 分享图 1080×720 + 二维码 + 下载落盘 + 6 秒视频落盘
+```
+
+**别做的事**：
+
+1. 别用 `canvas.toDataURL()` 抓 WebGL 画布当分享图；半张图/黑图就是这么来的。
+2. 别在桌面端弹 `navigator.share`；保存 / 复制就够（§6.23）。
+3. 别在没有用户点击时自动开始录制；MediaRecorder 和 `captureStream` 都需要一次手势。
 
 ---
 
@@ -696,6 +728,7 @@ node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预�
 node accept.mjs          # 首屏五组断言：加载页→3D / 无 WebGL / 引擎 404 / 慢网 / 离线单文件（§6.22）
 node share-check.mjs     # 分享图浮层：手机/桌面、长按提示、下载落盘、toast 不被浮层挡住（§6.23）
 node music-check.mjs     # 音乐：生成器试听、换曲、停止；收件人点火漆后播放（§6.24）
+node sharecard-check.mjs # 收件人分享：打开卡片→分享图 1080×720→下载；6 秒视频落盘（§6.25）
 node live-check.mjs      # 线上烟测：真实域名加载页→3D + 无 WebGL 失败态
 node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
 node serve.mjs           # 本地起服务，打印局域网地址 + 二维码，手机同 Wi-Fi 扫开 /maker.html
@@ -721,6 +754,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 - [ ] 手机宽度（390px）下生成器表单、预览不重叠；分享页底部那张卡**完整可见**、没有工具栏压在上面（验 6.17）
 - [ ] 分享面板只有「保存分享图」「复制贺卡链接」两个动作；点保存先出成图浮层，手机能长按、桌面不弹系统分享（验 6.23）
 - [ ] 音乐面板「试听」真的出声，换曲能接着播，关掉开关会停；收件人点火漆后音乐响起（验 6.24）
+- [ ] 收件人卡片底部有分享键：保存图 1080×720 带二维码，长按能存；6 秒视频能落盘（验 6.25）
 - [ ] 打开没有 payload 的地址 → 显示"这封信没有找到"，不是白屏
 
 ---
