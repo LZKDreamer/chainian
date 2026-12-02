@@ -381,8 +381,9 @@
     clearBootTimers();
     document.documentElement.dataset.coverReady = 'failed';
 
-    // 引擎异常 / 超时先自动换一次；WebGL、图片这类确定性原因重载没有意义，直接给重试。
-    var transient = reason === 'timeout' || reason === 'engine' || reason === 'exception';
+    // 引擎脚本异常先自动换一次；超时、WebGL、图片这类原因重载要么没意义、要么会把等待翻倍，
+    // 直接给「重新点亮」。
+    var transient = reason === 'engine' || reason === 'exception';
     if (transient && !bootRetryTried) {
       try {
         sessionStorage.setItem('maker_boot_retry', '1');

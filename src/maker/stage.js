@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var READY_TIMEOUT = 30000;
+  var READY_TIMEOUT = 45000;
   var POLL_MS = 80;
 
   // 引擎（three r185）要 WebGL2。这里只做构造器探测，不提前建上下文：

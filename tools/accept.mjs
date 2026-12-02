@@ -138,6 +138,10 @@ async function normal() {
   const updated = await page.$eval('.gc-sr', (e) => e.textContent);
   check(updated.includes('这句话要印在内页上'), '改正文后 3D 内页跟着更新');
 
+  await page.click('#replayPreview');
+  await sleep(800);
+  check(errors.length === 0, '「重播卡片」没有报错');
+
   await page.evaluate(() => window.scrollTo(0, 0));
   await sleep(150);
   await page.screenshot({ path: path.join(outDir, 'normal.png') });

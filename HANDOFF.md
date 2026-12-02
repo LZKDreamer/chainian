@@ -559,7 +559,7 @@ curl --noproxy '*' --ssl-no-revoke -v "https://github.com/LZKDreamer/chainian.gi
 
 - 只有**一个文档**、**一个 WebGL 上下文**，没有 postMessage 握手，没有 srcdoc 二次解析。
 - 引擎 ready 是**本页 DOM 的 `data-ready`**，不依赖消息是否丢失，也不受 iframe 生命周期影响。
-- 慢就是慢：加载页会一直等（30 秒兜底），不会再中途退化成静态封面。
+- 慢就是慢：加载页会一直等（45 秒兜底），不会再中途退化成静态封面。
 - 真不可用时，失败发生在加载页，有明确原因和「重新点亮」；制作台不会以半成品出现。
 
 **验收**：
