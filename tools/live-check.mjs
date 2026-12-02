@@ -1,3 +1,9 @@
+/* 线上部署烟测：打开真实域名，确认「加载页 → 3D 封面」和无 WebGL 的失败态。
+ *
+ *   node live-check.mjs
+ *
+ * 用本地 Chrome 访问 https://chainian.zaymino.com/maker.html，不改任何线上数据。
+ */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -15,7 +21,6 @@ async function run(label, args) {
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const t0 = Date.now();
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.evaluateOnNewDocument(() => { try { sessionStorage.setItem('maker_boot_retry', '1'); } catch (e) {} });
   const early = await page.evaluate(() => ({
     booted: document.body.classList.contains('is-booting'),
     stage: !!document.getElementById('previewStage'),
@@ -31,6 +36,10 @@ async function run(label, args) {
     gcReady: document.getElementById('gc').hasAttribute('data-ready'),
   }));
   console.log('state @' + (Date.now() - t0) + 'ms', JSON.stringify(state));
+  const perf = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map((r) => [r.name.split('/').pop().slice(0, 30), Math.round(r.duration), Math.round(r.transferSize || 0)])
+    .sort((a, b) => b[1] - a[1]).slice(0, 12));
+  console.log('slowest', JSON.stringify(perf));
   await page.waitForFunction(() => document.getElementById('boot').hidden === true, { timeout: 20000 }).catch(() => {});
   await page.evaluate(() => window.scrollTo(0, 0));
   await new Promise((r) => setTimeout(r, 800));

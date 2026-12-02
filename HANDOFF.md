@@ -617,6 +617,7 @@ node shot-maker.mjs out  # 生成器（离线单文件）：桌面预览（切�
 node shot-web.mjs out    # 生成器（线上版）：预览 iframe 走 src，切封面 / 切回上一个 / 分享态各截一张
 node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预览是不是完整的卡（§6.17）
 node accept.mjs          # 首屏五组断言：加载页→3D / 无 WebGL / 引擎 404 / 慢网 / 离线单文件（§6.22）
+node live-check.mjs      # 线上烟测：真实域名加载页→3D + 无 WebGL 失败态
 node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
 node serve.mjs           # 本地起服务，打印局域网地址 + 二维码，手机同 Wi-Fi 扫开 /maker.html
 ```
