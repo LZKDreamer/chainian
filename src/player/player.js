@@ -147,6 +147,224 @@
     syncSound();
   });
 
+  // ---------------------------------------------------------------- 分享
+  // 收件人收到后想发朋友圈 / 小红书：生成一张带二维码的分享图，
+  // 也可以录 6 秒开卡视频。图片用 2D canvas 画，不依赖 WebGL 截图。
+  var sc = $('#sc');
+  var scImg = $('#scImg');
+  var scState = $('#scState');
+  var scHint = $('#scHint');
+  var scSave = $('#scSave');
+  var scVideo = $('#scVideo');
+  var scLink = $('#scLink');
+  var scClose = $('#scClose');
+  var shareBlob = null;
+  var shareName = '贺卡分享图.png';
+
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function stamp() {
+    var d = new Date();
+    return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+  }
+
+  function saveBlob(blob, name) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+  }
+
+  function wrapLines(g, text, maxWidth, maxLines) {
+    var lines = [], line = '';
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (ch === '\n') { lines.push(line); line = ''; continue; }
+      var test = line + ch;
+      if (g.measureText(test).width > maxWidth && line) { lines.push(line); line = ch; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + '…';
+    }
+    return lines;
+  }
+
+  function makeSharePoster() {
+    return new Promise(function (resolve) {
+      var W = 1080, H = 720;
+      var cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      var g = cv.getContext('2d');
+
+      function paint() {
+        g.fillStyle = '#fbf7ee';
+        g.fillRect(0, 0, W, H);
+
+        // 整张跨页插画：左页插画 + 右页空白信纸；字写在右页上，像真的摊开这张卡
+        var src = (window.CARD_INSIDE_ART || {})[t.id] || art[t.id] || '';
+        if (src) { try { g.drawImage(img, 0, 0, W, H); } catch (e) {} }
+
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#241b14';
+        var name = to || '你';
+        if (name.length > 10) name = name.slice(0, 10) + '…';
+        g.font = '400 42px "Kaiti SC","STKaiti","KaiTi",serif';
+        g.fillText('致 ' + name, 800, 132);
+
+        g.font = '400 25px "Kaiti SC","STKaiti","KaiTi",serif';
+        g.fillStyle = 'rgba(36,27,20,.86)';
+        var lines = wrapLines(g, msg || '', 380, 5);
+        lines.forEach(function (line, i) { g.fillText(line, 800, 205 + i * 42); });
+
+        if (from) {
+          g.font = '400 21px "Kaiti SC","STKaiti","KaiTi",serif';
+          g.fillStyle = 'rgba(36,27,20,.6)';
+          g.fillText('—— ' + from, 800, 452);
+        }
+
+        // 二维码落在右页底部：扫一下就能打开这张卡
+        try {
+          window.CardQR.paint(g, location.href, 855, 495, 160, { ink: '#241b14', bg: '#fdfaf3', quiet: 2 });
+        } catch (e) {}
+        g.font = '400 14px "PingFang SC","Microsoft YaHei",sans-serif';
+        g.fillStyle = 'rgba(36,27,20,.5)';
+        g.fillText('扫码打开这封信', 935, 676);
+
+        cv.toBlob(function (blob) {
+          resolve({ blob: blob, url: cv.toDataURL('image/png') });
+        }, 'image/png');
+      }
+
+      var src = (window.CARD_INSIDE_ART || {})[t.id] || art[t.id] || '';
+      if (!src) return paint();
+      var img = new Image();
+      img.onload = paint;
+      img.onerror = paint;
+      img.src = src;
+    });
+  }
+
+  function openShare() {
+    if (!sc) return;
+    sc.hidden = false;
+    document.body.classList.add('is-sharing');
+    scImg.hidden = true;
+    scState.hidden = false;
+    scState.textContent = '正在生成分享图…';
+    scSave.disabled = true;
+    scHint.textContent = '手机上长按图片也能保存';
+    shareBlob = null;
+    makeSharePoster().then(function (res) {
+      if (!res || !res.url) {
+        scState.textContent = '分享图没有生成出来，换一张卡再试。';
+        return;
+      }
+      shareBlob = res.blob;
+      shareName = '贺卡分享图-' + (to || '你') + '-' + stamp() + '.png';
+      scImg.src = res.url;
+      scImg.hidden = false;
+      scState.hidden = true;
+      scSave.disabled = false;
+    });
+    scVideo.hidden = !(window.MediaRecorder && document.createElement('canvas').captureStream);
+    scClose.focus();
+  }
+
+  function closeShare() {
+    if (!sc || sc.hidden) return;
+    sc.hidden = true;
+    document.body.classList.remove('is-sharing');
+    scImg.removeAttribute('src');
+    shareBlob = null;
+  }
+
+  function copyLink() {
+    var link = location.href;
+    var done = function () { scHint.textContent = '链接已复制'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(done, fallback);
+    } else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = link;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { scHint.textContent = '链接没能复制，请重试'; }
+      ta.remove();
+    }
+  }
+
+  function recordVideo() {
+    var canvas = document.querySelector('.gc-canvas');
+    if (!canvas || !canvas.captureStream || !window.MediaRecorder) {
+      scHint.textContent = '这个浏览器不支持录制，先保存图片吧';
+      return;
+    }
+    var stream;
+    try { stream = canvas.captureStream(30); } catch (e) { return; }
+    var audio = Music.stream && Music.stream();
+    if (audio && audio.getAudioTracks) {
+      audio.getAudioTracks().forEach(function (track) { try { stream.addTrack(track); } catch (e) {} });
+    }
+    var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    var mime = '';
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
+    }
+    var rec;
+    try {
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : undefined);
+    } catch (e) {
+      scHint.textContent = '这个浏览器不支持录制，先保存图片吧';
+      return;
+    }
+    var chunks = [];
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = function () {
+      stream.getTracks().forEach(function (track) { try { track.stop(); } catch (e) {} });
+      var type = rec.mimeType || mime || 'video/webm';
+      var blob = new Blob(chunks, { type: type });
+      var ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+      saveBlob(blob, '贺卡-' + (to || '你') + '-' + stamp() + '.' + ext);
+      sc.hidden = false;
+      document.body.classList.add('is-sharing');
+      scHint.textContent = '视频已保存；如果没开始下载，再点一次';
+      scVideo.disabled = false;
+    };
+
+    sc.hidden = true;
+    document.body.classList.remove('is-sharing');
+    scVideo.disabled = true;
+    if (window.__GC_STAGE) {
+      window.__GC_STAGE.turnTo('front');
+      window.__GC_STAGE.setOpen(false);
+    }
+    try { rec.start(); } catch (e) { scVideo.disabled = false; return; }
+    setTimeout(function () { if (window.__GC_STAGE) window.__GC_STAGE.setOpen(true); }, 350);
+    setTimeout(function () { try { rec.stop(); } catch (e) {} }, 5600);
+  }
+
+  if (sc) {
+    $('#cardShare').addEventListener('click', openShare);
+    scClose.addEventListener('click', closeShare);
+    sc.addEventListener('click', function (e) { if (e.target === sc) closeShare(); });
+    document.addEventListener('keydown', function (e) {
+      if (!sc.hidden && e.key === 'Escape') { e.preventDefault(); closeShare(); }
+    });
+    scSave.addEventListener('click', function () {
+      if (shareBlob) saveBlob(shareBlob, shareName);
+    });
+    scLink.addEventListener('click', copyLink);
+    scVideo.addEventListener('click', recordVideo);
+  }
+
   // ---------------------------------------------------------------- 拆火漆
   var broken = false;
   var tapTimer = null;

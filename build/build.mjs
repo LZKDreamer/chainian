@@ -112,6 +112,7 @@ function playerHtml({ mode }) {
       ? `window.CARD_ART_PREVIEW=${JSON.stringify(artPreview)};\n`
       : `window.CARD_ART_PREVIEW=window.CARD_ART;\n`) +
     `window.CARD_INSIDE_ART=${JSON.stringify(insideArt)};\n` +
+    qrcode + '\n' + qrPaint + '\n' +
     codec +
     '\n' + cardData +
     '\n' + music;

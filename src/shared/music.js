@@ -18,7 +18,7 @@
   function create(opts) {
     opts = opts || {};
     var persist = opts.persist !== false;
-    var ctx = null, master = null, verb = null;
+    var ctx = null, master = null, verb = null, dest = null;
     var on = false, started = false, begun = false;
     var timer = null, next = 0, step = 0;
     var muted = false;
@@ -197,6 +197,18 @@
       stop: function () { try { down(); } catch (e) {} },
 
       resume: resume,
+
+      // 分享视频时把正在播的音乐一起录进去
+      stream: function () {
+        if (!ctx || !master) return null;
+        if (!dest) {
+          try {
+            dest = ctx.createMediaStreamDestination();
+            master.connect(dest);
+          } catch (e) { return null; }
+        }
+        return dest.stream;
+      },
 
       setTrack: function (id, enabled) {
         var nextId = TRACKS[id] ? id : 'musicbox';
