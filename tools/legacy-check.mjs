@@ -18,8 +18,14 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const MIME = { '.html': 'text/html;charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png' };
 
+// 可选：直接验线上那份 HTML（本地起一个只回 index.html 的壳，资源 404 不影响火漆层）
+const liveUrl = (process.env.CARD_URL || '').replace(/\/$/, '');
+const liveHtml = liveUrl
+  ? await fetch(liveUrl + '/index.html?cb=' + Date.now()).then((r) => r.text())
+  : null;
+
 function legacyHtml() {
-  let html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  let html = liveHtml || fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
   // 现代覆盖块（@supports (aspect-ratio...)）要关掉，模拟老浏览器不认它。
   // 注意：不把 @supports not (inset:0) 改成 @media all——要验证的是「不动 @supports、
   // 只靠直接写在元素上的 top/right/bottom/left」也能撑住。
