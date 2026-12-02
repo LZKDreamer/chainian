@@ -17,13 +17,20 @@ fs.rmSync(dlDir, { recursive: true, force: true });
 fs.mkdirSync(dlDir, { recursive: true });
 
 const MIME = { '.html': 'text/html;charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png' };
-const server = http.createServer((req, res) => {
-  const p = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
-  const f = p === '/' ? path.join(SITE, 'index.html') : path.join(SITE, p);
-  fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(b); });
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = 'http://127.0.0.1:' + server.address().port;
+const liveUrl = (process.env.CARD_URL || '').replace(/\/$/, '');
+let server = null;
+let base;
+if (liveUrl) {
+  base = liveUrl;
+} else {
+  server = http.createServer((req, res) => {
+    const p = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
+    const f = p === '/' ? path.join(SITE, 'index.html') : path.join(SITE, p);
+    fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(b); });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = 'http://127.0.0.1:' + server.address().port;
+}
 
 const problems = [];
 function check(ok, msg) { console.log((ok ? '  ✓ ' : '  ✗ ') + msg); if (!ok) problems.push(msg); }
@@ -105,6 +112,6 @@ check(await page.$eval('#sc', (e) => e.hidden), 'Esc 关闭分享面板');
 check(errors.length === 0, '没有 JS 报错' + (errors.length ? '：' + errors[0] : ''));
 
 await browser.close();
-server.close();
+if (server) server.close();
 console.log('\n' + (problems.length ? '失败 ' + problems.length + ' 项' : '全部通过'));
 process.exit(problems.length ? 1 : 0);
