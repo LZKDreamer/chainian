@@ -170,7 +170,7 @@ cd vendor/renderer && npm install && \
 | `dist/site/` | **部署这个目录**。`index.html` 是播放器，`maker.html` 是制作台（约 193KB，3D 引擎外链、和播放器共用 `engine-<hash>.js`），`assets/fonts/` 是 17 片字体切分 | 自动 |
 | `dist/maker.html` | 离线单文件制作台（约 5.9MB），引擎、字体、插画全内嵌 | 自动 |
 | `reference/` | 两个上游开源项目，只读参考 | 不动 |
-| `tools/` | 验收与素材脚本，不进产物：`inside-art.mjs`（内页图后处理）、`art.mjs`（封面）、`thumbs.mjs`（缩略图）、`shot-card.mjs` / `shot-player.mjs` / `shot-maker.mjs` / `shot-web.mjs`（截图）、`qr-check.mjs`（二维码反向解码）、`perf-check.mjs`（手机口径性能复测） | — |
+| `tools/` | 验收与素材脚本，不进产物：`inside-art.mjs`（内页图后处理）、`art.mjs`（封面）、`thumbs.mjs`（缩略图）、`shot-card.mjs` / `shot-player.mjs` / `shot-maker.mjs` / `shot-web.mjs`（截图）、`qr-check.mjs`（二维码反向解码）、`legacy-check.mjs`（老浏览器 CSS 兜底）、`perf-check.mjs`（手机口径性能复测） | — |
 
 ### 注入点（改模板时别删）
 
@@ -690,6 +690,41 @@ node tools/sharecard-check.mjs   # 1080×1350 页脚二维码 + 反解 + 下载�
 
 ---
 
+### 6.26 手机自带浏览器打开只剩左上角一行提示（2026-12-02）
+
+**症状**：桌面 Chrome 和微信内打开都正常，但用手机自带浏览器打开，只有左上角一小条「轻触火漆，拆开这封信」，信封、火漆、背景全没有，页面其余是空白。
+
+**根因**：不少手机自带浏览器基于较老的 Chromium（70~86），不认 `inset: 0` 简写，也不认 `aspect-ratio`：
+
+1. `.veil{position:fixed;inset:0}` 没有四边偏移，fixed 元素退回静态位置并按内容 shrink-to-fit，只剩提示文字那一小条；
+2. `.env` / `.seal` 的子元素全是 `position:absolute`，父级没有高度，整只信封是 0 高；
+3. `max()` / `clamp()` / `min()` 也有不支持的情况，底部提示和声音键会掉到奇怪的位置。
+
+**修复：**
+
+| 位置 | 做法 |
+| --- | --- |
+| `player.css` 全屏层 | `.gc` / `.gc-canvas` / `.veil` / `.notice` / `.sc` / `.rec` 等都在 `inset:0` 前写死 `top/right/bottom/left`；内层 absolute 再用 `@supports not (inset:0)` 补四边 |
+| 信封 | `.env` 先给固定 `258×340.56`，再用 `@supports (aspect-ratio:1/1)` 覆盖成 `min(66vw,258px)` + `height:auto` + `aspect-ratio:5/6.6`；这样不认新语法的浏览器也有尺寸 |
+| 火漆 | `.seal` 先 `width:34%; height:0; padding-top:34%` 撑成正方形，认 `aspect-ratio` 的再覆盖 |
+| 其他 | `bottom:max(...)` / `font-size:clamp(...)` 前都给一个固定 fallback；底部栏、声音键、提示在旧浏览器不会掉位 |
+
+**验收**：
+
+```bash
+node tools/legacy-check.mjs   # 去掉 inset / aspect-ratio 强制走兜底：满屏 + 信封/火漆有尺寸
+```
+
+出图 `tools/out-legacy/seal-legacy.png`。
+
+**别做的事**：
+
+1. 别把 `top/right/bottom/left` 兜底删掉只留 `inset`；Chrome、微信正常不代表手机自带浏览器正常。
+2. 别只靠 `@supports` 兜底；老浏览器可能连 `@supports` 都不完整，全屏层的长写属性要直接写。
+3. 别把 `.env` / `.seal` 的固定尺寸兜底删掉；它们不认 `aspect-ratio` 时就是 0 高。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
@@ -730,6 +765,7 @@ node accept.mjs          # 首屏五组断言：加载页→3D / 无 WebGL / 引
 node share-check.mjs     # 分享图浮层：手机/桌面、长按提示、下载落盘、toast 不被浮层挡住（§6.23）
 node music-check.mjs     # 音乐：生成器试听、换曲、停止；收件人点火漆后播放（§6.24）
 node sharecard-check.mjs # 收件人分享：打开卡片→分享图 1080×1350→二维码在页脚→下载；录制 UI / 6 秒视频 / 取消（§6.25）
+node legacy-check.mjs    # 去掉 inset / aspect-ratio，模拟手机自带浏览器：开场满屏、信封火漆有尺寸（§6.26）
 node live-check.mjs      # 线上烟测：真实域名加载页→3D + 无 WebGL 失败态
 node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
 node serve.mjs           # 本地起服务，打印局域网地址 + 二维码，手机同 Wi-Fi 扫开 /maker.html
@@ -742,6 +778,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 
 ### 手工清单（每次改完视觉都过一遍）
 
+- [ ] 手机自带浏览器打开能看见满屏信封和火漆，不是左上角一条提示（验 6.26；`legacy-check.mjs`）
 - [ ] 火漆能点开，蜡裂 → 封舌翻 → 卡片出现，中间没有"空白信封"停留
 - [ ] 卡片能翻开，中文是手写体，断行没有从词中间切
 - [ ] 收件人、祝福正文和落款一起出现在内页信纸上，背面不再承载落款
