@@ -156,6 +156,7 @@
   var scHint = $('#scHint');
   var scSave = $('#scSave');
   var scVideo = $('#scVideo');
+  var scVideoNote = $('#scVideoNote');
   var scLink = $('#scLink');
   var scClose = $('#scClose');
   var rec = $('#rec');
@@ -165,7 +166,8 @@
   var recTip = $('#recTip');
   var recCancel = $('#recCancel');
   var shareBlob = null;
-  var shareName = '贺卡分享图.png';
+  var shareUrl = null;
+  var shareName = '贺卡分享图.jpg';
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
   function stamp() {
@@ -177,9 +179,24 @@
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
+    a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+    // 夸克这类浏览器的下载器会排队，1.2s 就 revoke 会拿到 0KB。
+    // 留一分钟再回收，足够下载器把 blob 读完。
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+  }
+
+  // 图片直接走 data URL：不经过 blob:，夸克/部分第三方浏览器识别得更好。
+  // 文件小（JPEG ~200KB），不会撞上 data URL 的长度限制。
+  function saveDataUrl(url, name) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { a.remove(); }, 1500);
   }
 
   function wrapLines(g, text, maxWidth, maxLines) {
@@ -335,8 +352,8 @@
         g.fillText('扫码拆开这封信', qx + qr / 2, qy + qr + 40);
 
         cv.toBlob(function (blob) {
-          resolve({ blob: blob, url: cv.toDataURL('image/png') });
-        }, 'image/png');
+          resolve({ blob: blob, url: cv.toDataURL('image/jpeg', 0.92) });
+        }, 'image/jpeg', 0.92);
       }
 
       var src = (window.CARD_INSIDE_ART || {})[t.id] || art[t.id] || '';
@@ -346,6 +363,22 @@
       img.onerror = paint;
       img.src = src;
     });
+  }
+
+  // 真的从这张 WebGL 画布拿一次流：夸克的广告过滤会让 captureStream 返回空流，
+  // 只检查函数存在会把「录 6 秒视频」放出来，点下去才失败。
+  function canRecord() {
+    if (!window.MediaRecorder) return false;
+    var canvas = document.querySelector('.gc-canvas');
+    if (!canvas || typeof canvas.captureStream !== 'function') return false;
+    try {
+      var probe = canvas.captureStream(1);
+      var ok = !!(probe.getVideoTracks && probe.getVideoTracks().length);
+      probe.getTracks().forEach(function (track) { try { track.stop(); } catch (e) {} });
+      return ok;
+    } catch (e) {
+      return false;
+    }
   }
 
   function openShare() {
@@ -358,19 +391,23 @@
     scSave.disabled = true;
     scHint.textContent = '手机上长按图片也能保存';
     shareBlob = null;
+    shareUrl = null;
     makeSharePoster().then(function (res) {
       if (!res || !res.url) {
         scState.textContent = '分享图没有生成出来，换一张卡再试。';
         return;
       }
       shareBlob = res.blob;
-      shareName = '贺卡分享图-' + (to || '你') + '-' + stamp() + '.png';
+      shareUrl = res.url;
+      shareName = '贺卡分享图-' + (to || '你') + '-' + stamp() + '.jpg';
       scImg.src = res.url;
       scImg.hidden = false;
       scState.hidden = true;
       scSave.disabled = false;
     });
-    scVideo.hidden = !(window.MediaRecorder && document.createElement('canvas').captureStream);
+    var recordable = canRecord();
+    scVideo.hidden = !recordable;
+    scVideoNote.hidden = recordable;
     scClose.focus();
   }
 
@@ -380,6 +417,7 @@
     document.body.classList.remove('is-sharing');
     scImg.removeAttribute('src');
     shareBlob = null;
+    shareUrl = null;
   }
 
   function copyLink() {
@@ -438,20 +476,38 @@
       return;
     }
     var stream;
-    try { stream = canvas.captureStream(30); } catch (e) { return; }
+    try { stream = canvas.captureStream(30); } catch (e) {
+      scHint.textContent = '这个浏览器拦住了画面录制，先保存图片吧';
+      return;
+    }
+    if (!stream.getVideoTracks || !stream.getVideoTracks().length) {
+      stream.getTracks().forEach(function (track) { try { track.stop(); } catch (e) {} });
+      scHint.textContent = '这个浏览器拦住了画面录制（常见于夸克的广告过滤），先保存图片吧';
+      return;
+    }
     var audio = Music.stream && Music.stream();
     if (audio && audio.getAudioTracks) {
       audio.getAudioTracks().forEach(function (track) { try { stream.addTrack(track); } catch (e) {} });
     }
+
+    // 有些浏览器的 isTypeSupported 会说支持 mp4，但构造器直接抛错；
+    // 所以这里逐个真构造，失败就换下一种，最后再试浏览器默认格式。
     var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-    var mime = '';
+    var recorder = null;
     for (var i = 0; i < types.length; i++) {
-      if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
+      var supported = false;
+      try { supported = MediaRecorder.isTypeSupported(types[i]); } catch (e) {}
+      if (!supported) continue;
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: types[i], videoBitsPerSecond: 5000000 });
+        break;
+      } catch (e) {}
     }
-    var recorder;
-    try {
-      recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : undefined);
-    } catch (e) {
+    if (!recorder) {
+      try { recorder = new MediaRecorder(stream); } catch (e) {}
+    }
+    if (!recorder) {
+      stream.getTracks().forEach(function (track) { try { track.stop(); } catch (e) {} });
       scHint.textContent = '这个浏览器不支持录制，先保存图片吧';
       return;
     }
@@ -511,7 +567,7 @@
     recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = function () {
       if (cancelled) return finish(false);
-      var type = recorder.mimeType || mime || 'video/webm';
+      var type = recorder.mimeType || 'video/webm';
       var blob = new Blob(chunks, { type: type });
       if (!blob.size) return fail('录制没有产生视频，再试一次');
       var ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
@@ -565,7 +621,9 @@
       if (!sc.hidden && e.key === 'Escape') { e.preventDefault(); closeShare(); }
     });
     scSave.addEventListener('click', function () {
-      if (shareBlob) saveBlob(shareBlob, shareName);
+      if (shareUrl) saveDataUrl(shareUrl, shareName);
+      else if (shareBlob) saveBlob(shareBlob, shareName);
+      scHint.textContent = '已开始保存；如果没有出现，长按上方图片保存';
     });
     scLink.addEventListener('click', copyLink);
     scVideo.addEventListener('click', recordVideo);

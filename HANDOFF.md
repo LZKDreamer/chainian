@@ -668,8 +668,8 @@ node tools/music-check.mjs   # 试听真的建 AudioContext + 排音符；换曲
 | 入口 | 做法 |
 | --- | --- |
 | 卡片底部工具栏 | 新增分享键（打开 / 翻面 / 分享） |
-| 保存图片 | 1080×1350（4:5）：上半是完整跨页卡，只画卡自己的「致 X / 正文 / 落款」；下半是独立页脚，放「拆念 / 一封会拆开的信 / 把想念，寄给想念的人」、日期和二维码。**二维码和品牌不压在内页上** |
-| 录 6 秒视频 | `canvas.captureStream(30)` + `MediaRecorder`，把卡片关→开录成 mp4/webm；`Music.stream()` 把音乐盒一起混进去。录制时全屏显示 REC、计时、进度条和取消键，录完回到分享面板 |
+| 保存图片 | 1080×1350（4:5）JPEG（约 240KB）：上半是完整跨页卡，只画卡自己的「致 X / 正文 / 落款」；下半是独立页脚，放「拆念 / 一封会拆开的信 / 把想念，寄给想念的人」、日期和二维码。**二维码和品牌不压在内页上**；下载走 data URL，不碰 blob: |
+| 录 6 秒视频 | `canvas.captureStream(30)` + `MediaRecorder`，把卡片关→开录成 mp4/webm；`Music.stream()` 把音乐盒一起混进去。录制时全屏显示 REC、计时、进度条和取消键，录完回到分享面板；`canRecord()` 会真的从 `.gc-canvas` 取一次流，空流就隐藏录制键并给替代方案 |
 | 复制链接 | 兜底，不依赖下载 |
 | 文案 | 不写「小红书 / 朋友圈 / 微信」；只说保存图片、录视频、复制链接 |
 
@@ -725,6 +725,43 @@ node tools/legacy-check.mjs   # 去掉 inset / aspect-ratio 强制走兜底：�
 
 ---
 
+### 6.27 夸克：保存图片 0KB、录制视频不支持（2026-12-02）
+
+**症状**：手机上用夸克浏览器打开收件人页面，点「保存图片」后夸克下载页显示 0KB / 未知大小；点「录 6 秒视频」直接提示「这个浏览器不支持录制，先保存图片吧」。
+
+**根因（两条独立的）：**
+
+1. **下载 0KB**：原分享图是 1.7MB 的 PNG，用 `blob:` URL + `<a download>`，并且 1.2 秒就 `revokeObjectURL`。夸克的下载器会排队，等它真正去读 blob 时 URL 已经被回收，于是拿到 0 字节；部分第三方浏览器对 `blob:` 下载本身也支持不好。
+2. **录制不支持**：夸克默认的广告/媒体过滤会拦截 `MediaStream`，`canvas.captureStream()` 返回空流。原来的能力检测只看 `document.createElement('canvas').captureStream` 是否存在，所以按钮被放出来；点下去 `new MediaRecorder()` 才失败。另外 `#scVideo` 虽然加了 `hidden`，但 `.sc__btn{display:flex}` 会盖掉 UA 的 `[hidden]{display:none}`，按钮其实还看得见——这就是为什么「明明检测了不支持，按钮还在」。
+
+**修复：**
+
+| 位置 | 做法 |
+| --- | --- |
+| 分享图 | 改成 JPEG 0.92（约 240KB），下载时 `a.href = dataUrl`，不经过 `blob:`；二维码仍能反解 |
+| 视频下载 | `saveBlob()` 的 `revokeObjectURL` 从 1.2s 延到 60s，等下载器读完 |
+| 录制能力 | `canRecord()` 真的从 `.gc-canvas` 取一次流，检查 `getVideoTracks().length`，用完停掉；空流就隐藏录制键 |
+| 录制格式 | 逐个真构造 `MediaRecorder`（mp4 / webm / 默认），不再只信 `isTypeSupported` |
+| 不支持时 | 隐藏「录 6 秒视频」，显示 `.sc__note`：说明浏览器拦截，可用手机自带录屏或保存图片 |
+| 面板隐藏 | `.sc [hidden]{display:none!important}`，保证 `hidden` 不会被 `.sc__btn` 的 `display:flex` 盖掉 |
+
+**验收**：
+
+```bash
+node tools/sharecard-check.mjs               # 正常：JPEG 保存落盘 + 页脚二维码 + 录制 UI / 视频 / 取消
+node tools/sharecard-check.mjs --no-capture  # 模拟夸克空流：录制键收起 + 出现说明 + 图片仍能保存
+```
+
+**边界**：夸克的下载器仍可能拦截 `data:` 下载；分享面板里的图片本身可长按保存，这是兜底。视频如果确实被广告过滤拦住，只能关掉夸克的广告过滤后刷新，或用系统录屏；不要再放一个点了就报错的录制键。
+
+**别做的事**：
+
+1. 别把分享图改回 1.7MB PNG + 1.2s revoke 的 blob 下载；夸克 0KB 就是这条链路。
+2. 别只用 `typeof captureStream === 'function'` 判断能不能录；要拿真实画布取流并看 video track。
+3. 别给 `.sc__btn` 写 `display:flex` 却不补 `[hidden]` 规则；隐藏属性会被它盖掉。
+
+---
+
 ## 7. 改引擎的规矩
 
 `vendor/renderer` 是 [interactive-greeting-card-skill](https://github.com/annnguyentt/interactive-greeting-card-skill) 的 fork（MIT）。当前本地改动包含：
@@ -764,7 +801,8 @@ node shot-share.mjs out  # 分享页：1440 桌面 + 390 手机，看底部预�
 node accept.mjs          # 首屏五组断言：加载页→3D / 无 WebGL / 引擎 404 / 慢网 / 离线单文件（§6.22）
 node share-check.mjs     # 分享图浮层：手机/桌面、长按提示、下载落盘、toast 不被浮层挡住（§6.23）
 node music-check.mjs     # 音乐：生成器试听、换曲、停止；收件人点火漆后播放（§6.24）
-node sharecard-check.mjs # 收件人分享：打开卡片→分享图 1080×1350→二维码在页脚→下载；录制 UI / 6 秒视频 / 取消（§6.25）
+node sharecard-check.mjs # 收件人分享：打开卡片→分享图 1080×1350 JPEG→二维码在页脚→下载；录制 UI / 6 秒视频 / 取消（§6.25）
+node sharecard-check.mjs --no-capture  # 模拟夸克拦截 captureStream：录制键收起 + 说明；图片仍可保存（§6.27）
 node legacy-check.mjs    # 去掉 inset / aspect-ratio，模拟手机自带浏览器：开场满屏、信封火漆有尺寸（§6.26）
 node live-check.mjs      # 线上烟测：真实域名加载页→3D + 无 WebGL 失败态
 node perf-check.mjs dist/site/maker.html  # 手机口径（4× CPU 降速）复测首屏与切封面阻塞（§6.18）
@@ -792,7 +830,7 @@ node serve.mjs           # 本地起服务，打印局域网地址 + 二维码�
 - [ ] 手机宽度（390px）下生成器表单、预览不重叠；分享页底部那张卡**完整可见**、没有工具栏压在上面（验 6.17）
 - [ ] 分享面板只有「保存分享图」「复制贺卡链接」两个动作；点保存先出成图浮层，手机能长按、桌面不弹系统分享（验 6.23）
 - [ ] 音乐面板「试听」真的出声，换曲能接着播，关掉开关会停；收件人点火漆后音乐响起（验 6.24）
-- [ ] 收件人卡片底部有分享键：保存图 1080×1350，二维码和「拆念」页脚在卡片下方，反解能回到当前链接；6 秒视频有录制状态 / 进度 / 取消（验 6.25）
+- [ ] 收件人卡片底部有分享键：保存图 1080×1350 JPEG，二维码和「拆念」页脚在卡片下方，反解能回到当前链接；6 秒视频有录制状态 / 进度 / 取消；夸克等拦截 captureStream 时录制键收起并给说明（验 6.25 / 6.27）
 - [ ] 打开没有 payload 的地址 → 显示"这封信没有找到"，不是白屏
 
 ---

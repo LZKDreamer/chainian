@@ -1,7 +1,8 @@
 /* 收件人分享验收：打开卡片 -> 点分享 -> 生成 1080×1350 图片 -> 真的落盘；
  * 再验 6 秒录制有没有可见状态、进度和取消。
  *
- *   node sharecard-check.mjs
+ *   node sharecard-check.mjs                 # 正常录制
+ *   node sharecard-check.mjs --no-capture    # 模拟夸克拦截 captureStream：隐藏录制键 + 给说明
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -41,6 +42,7 @@ if (liveUrl) {
 const problems = [];
 function check(ok, msg) { console.log((ok ? '  ✓ ' : '  ✗ ') + msg); if (!ok) problems.push(msg); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const noCapture = process.argv.includes('--no-capture');
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
@@ -48,6 +50,12 @@ const browser = await puppeteer.launch({
   args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
 });
 const page = await browser.newPage();
+if (noCapture) {
+  // 夸克的广告过滤会让 captureStream 返回空流，这里等价模拟
+  await page.evaluateOnNewDocument(() => {
+    HTMLCanvasElement.prototype.captureStream = function () { return new MediaStream(); };
+  });
+}
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await page.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1');
 const errors = [];
@@ -79,15 +87,22 @@ const state = await page.evaluate(() => ({
   video: !document.getElementById('scVideo').hidden,
   text: document.getElementById('sc').textContent,
 }));
-check(state.src.startsWith('data:image/png'), '分享图是 1080×1350 的 PNG');
+check(state.src.startsWith('data:image/jpeg'), '分享图是 1080×1350 的 JPEG');
 check(!state.disabled, '保存按钮已可用');
 check(!/小红书|微信|朋友圈/.test(state.text), '分享面板没有平台引导文案');
+if (noCapture) {
+  check(await page.$eval('#scVideo', (e) => e.hidden), 'captureStream 被拦截时隐藏录制按钮');
+  check(!(await page.$eval('#scVideoNote', (e) => e.hidden)), 'captureStream 被拦截时显示原因和替代方案');
+  check(/不支持|夸克/.test(await page.$eval('#scVideoNote', (e) => e.textContent)), '说明文案提到浏览器限制');
+} else {
+  check(await page.$eval('#scVideoNote', (e) => e.hidden), '能录制时不显示「不支持录制」提示');
+}
 await page.screenshot({ path: path.join(outDir, 'card-share.png') });
 
 await page.click('#scSave');
 let files = [];
 for (let i = 0; i < 40; i++) {
-  files = fs.readdirSync(dlDir).filter((f) => f.endsWith('.png'));
+  files = fs.readdirSync(dlDir).filter((f) => /\.(png|jpe?g)$/i.test(f));
   if (files.length) break;
   await sleep(250);
 }
@@ -141,8 +156,8 @@ if (state.video) {
   const beforeCancel = vids.length;
   await page.click('#scVideo');
   await page.waitForSelector('#rec', { visible: true, timeout: 5000 });
-  await sleep(700);
-  await page.click('#recCancel');
+  // 直接触发，避开 SwiftShader 下已经录完、取消键被 data-done 收起
+  await page.$eval('#recCancel', (e) => e.click());
   await page.waitForFunction(() => document.getElementById('rec').hidden, { timeout: 5000 });
   await page.waitForFunction(() => !document.getElementById('sc').hidden, { timeout: 5000 });
   const afterCancel = fs.readdirSync(dlDir).filter((f) => /\.(webm|mp4)$/.test(f)).length;
