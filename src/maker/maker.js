@@ -357,9 +357,9 @@
     try { sessionStorage.removeItem('maker_boot_retry'); } catch (e) {}
     bootLine.hidden = false;
     bootLine.textContent = '封面准备好了';
-    // 播放器里的卡片有 1.15s 入场（从 0.62 长到 1，还带一点上浮）。
-    // 等它落位再揭开加载页，第一眼看到的就是完整的封面，不是一张正在长大的卡。
-    var wait = Math.max(1250, 900 - (Date.now() - bootStart));
+    // stage 的 onReady 只在首张卡入场动画落位后才会来（stage.js 等 data-intro），
+    // 这里只保留加载页最短停留，避免快设备上闪一下。
+    var wait = Math.max(0, 900 - (Date.now() - bootStart));
     bootLater(function () {
       boot.classList.add('is-going');
       document.body.classList.remove('is-booting');

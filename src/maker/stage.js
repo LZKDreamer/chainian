@@ -92,12 +92,16 @@
 
     function succeed() {
       if (ready || failed) return;
+      var root = stageRoot || document.querySelector('.gc');
+      // data-ready 只代表纹理和舞台建好了；data-intro 才代表第一张卡的开场动画落位。
+      // 慢设备上主线程被首帧编译堵住时，这两个时刻会差好几秒——必须等后者。
+      if (root && !root.hasAttribute('data-intro')) return;
       ready = true;
       clearTimers();
       document.documentElement.dataset.stageReady = '1';
       state('ready');
       applyPending();
-      // 等两帧，确保引擎真的把第一帧交出来了再放人进去
+      // 再等两帧，确保最后一帧已经交给合成器
       var done = function () { if (onReady) onReady(); };
       if (window.requestAnimationFrame) {
         window.requestAnimationFrame(function () { window.requestAnimationFrame(done); });
@@ -110,9 +114,11 @@
       var root = stageRoot || document.querySelector('.gc');
       if (!root) return null;
       if (root.hasAttribute('data-failed')) return 'failed';
-      if (root.hasAttribute('data-ready') && window.__GC_STAGE) return 'ready';
-      // 极少数情况下 onReady 先于 __GC_STAGE 赋值：有 stage 就够
-      if (window.__GC_STAGE) return 'ready';
+      if (root.hasAttribute('data-ready') && window.__GC_STAGE) {
+        return root.hasAttribute('data-intro') ? 'ready' : 'intro';
+      }
+      // 极少数情况下 onReady 先于 __GC_STAGE 赋值：有 stage 就够，但仍要等入场
+      if (window.__GC_STAGE) return root.hasAttribute('data-intro') ? 'ready' : 'intro';
       return null;
     }
 

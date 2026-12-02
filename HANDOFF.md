@@ -464,7 +464,7 @@ cd vendor/renderer && npm install && \
 
 - **加载页**：`#boot` + `body.is-booting`。信封 + 品牌名 + 一句人话 + 三点，动效只用 `transform/opacity`，不和 WebGL 抢 GPU。加载时 `.top` / `.studio` 是 `visibility:hidden`，页面不会先闪半成品。
 - **3D 舞台直接挂在本页**：`src/maker/stage.js` 写第一版 `#card-data`，页面底部的 `engine-<hash>.js` 挂载 `.gc`。引擎 `onReady` 后 `index.js` 派发 `zhijian:stage-ready`；`stage.js` 再等两帧，`bootReady()` 才启动退场。
-- **等卡片入场落位**：播放器卡片有 1.15s 入场（0.62→1，带上浮），`bootReady()` 在 onReady 后再等 `1250ms` 才揭开，第一眼就是完整的封面，不是一张正在长大的卡。
+- **等卡片入场落位**：引擎在 `data-ready` 之后还有 1.15s 入场（0.62→1，带上浮）。`stage.js` 渲染完入场动画后在 `.gc` 上写 `data-intro`，`stage.js`（制作台控制器）等到 `data-intro` + 两帧才 `bootReady()`。慢设备上主线程被首帧编译堵住时，`data-ready` 和 `data-intro` 会差好几秒——只认前者会看到一张还没长好的卡。
 - **失败留在加载页**：WebGL / 引擎 / 超时失败都只把 `#boot` 切到 `.is-failed`，给「重新点亮」。制作台不放出来，也不退化成静态封面。transient 的 `timeout`/`engine`/`exception` 会自动重载一次（`sessionStorage.maker_boot_retry` 防循环）。
 - **比例**：`__GC_PERF = {long:560, dprCap:1.5, samples:2, cardScale:1.26}`；`page.lift = 0.06`（制作台预览没有底部工具栏，抬一点点就够）。扫码打开的收件人页面仍是全画质。
 - **重播**：工具栏「重播卡片」/ 工艺面板「预览卡片翻开」走 `stage.replay()`——合上再翻开，不重载引擎、不重跑 WebGL。信封拆蜡的完整仪式在收件人页面，不在制作台。
@@ -547,7 +547,7 @@ curl --noproxy '*' --ssl-no-revoke -v "https://github.com/LZKDreamer/chainian.gi
 | 位置 | 做法 |
 | --- | --- |
 | `src/maker/maker.html` | 恢复 `#boot` 加载页；删掉 iframe / 静态封面 / 预览内提示；加入 `.gc` 舞台 DOM、`#card-data`、引擎脚本位 |
-| `src/maker/maker.js` | 加载页等到 `stage.js` 的 ready 后再等 1.25s（卡片入场落位）才揭开；失败只留在加载页给「重新点亮」；transient 失败自动重载一次 |
+| `src/maker/maker.js` | 加载页等到 `stage.js` 的 ready（`data-intro` 入场落位）才揭开；失败只留在加载页给「重新点亮」；transient 失败自动重载一次 |
 | `src/maker/stage.js` | 写首版 card-data、设 `__GC_PERF`、等 `.gc[data-ready]` / `window.__GC_STAGE` / 引擎事件；负责 update / setMode / setCompact / replay |
 | `src/shared/card-data.js` | card → 引擎 card-data 的唯一实现，播放器和制作台共用（原先只在 player.js 里） |
 | `src/maker/stage.css` | 把 player.css 的 `.gc` 段改成嵌在预览框里的绝对定位版本 |

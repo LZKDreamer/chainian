@@ -384,9 +384,13 @@ export async function mount(root, data) {
       root.dataset.ready = '';
       if (page.hint === false) hint.dataset.gone = '';
       describe();
-      notifyParentPreview('ready');
     },
     onProgress: () => {},
+    // 第一张卡的开场动画落位；制作台/老 iframe 都以这个时刻作为「可以看了」
+    onIntroDone: () => {
+      root.dataset.intro = '';
+      notifyParentPreview('ready');
+    },
     onFail: () => fail('webgl'),
   });
 

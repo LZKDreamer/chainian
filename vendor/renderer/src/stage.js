@@ -168,6 +168,7 @@ export function createStage(
     onSide = () => {},
     onReady,
     onProgress,
+    onIntroDone = () => {},
     onFail,
   },
 ) {
@@ -924,6 +925,9 @@ export function createStage(
     time.value = st.t;
 
     if (st.tr && st.t - st.tr.start >= st.tr.dur) {
+      // 首屏那次 from=-1 的入场动画结束了：制作台必须等这一刻才揭开加载页，
+      // 否则慢设备上会先看到一张还没长到最终尺寸的卡。切卡（from>=0）不算首屏入场。
+      const wasIntro = st.tr.from < 0;
       st.cur = st.tr.to;
       st.tr = null;
       items[st.cur].life?.greet();
@@ -934,6 +938,7 @@ export function createStage(
         setOpen(st.later, true);
         st.later = null;
       }
+      if (wasIntro) onIntroDone();
     }
     const item = items[st.cur];
     if (!st.tr && st.queue && !st.open && item.th.x < 0.06) {
