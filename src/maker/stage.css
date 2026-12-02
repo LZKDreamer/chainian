@@ -12,10 +12,31 @@
 .preview-stage .gc-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;
   font-size:13px;letter-spacing:.08em;color:rgba(43,33,25,.52);transition:opacity .4s ease}
 .preview-stage .gc[data-ready] .gc-loading,.preview-stage .gc[data-failed] .gc-loading{opacity:0;pointer-events:none}
-/* 制作台的预览里不要头图、提示和底部工具栏：编辑的人看的是卡，不是播放器界面 */
+/* 制作台的预览里不要头图和提示语；底部操作条保留：打开 / 翻面 / 音乐 */
 .preview-stage .gc-head,
-.preview-stage .gc-hint,
-.preview-stage .gc-dock{display:none!important}
+.preview-stage .gc-hint{display:none!important}
+.preview-stage .gc-dock{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));z-index:3;
+  transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:22px;
+  background:rgba(255,252,246,.92);border:1px solid rgba(43,33,25,.08);
+  box-shadow:0 12px 30px -18px rgba(40,28,18,.45);
+  transition:opacity .4s ease,transform .4s ease}
+.preview-stage .gc:not([data-ready]) .gc-dock{opacity:0;transform:translate(-50%,12px);pointer-events:none}
+.preview-stage .gc-tool{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;
+  background:transparent;color:var(--ink);cursor:pointer;transition:background .25s ease,color .25s ease}
+.preview-stage .gc-tool:hover{background:rgba(43,33,25,.05)}
+.preview-stage .gc-tool[data-on]{background:var(--ink);color:#fff}
+.preview-stage .gc-tool:focus-visible{outline:1px solid var(--ink);outline-offset:2px}
+.preview-stage .gc-sound__off{display:none}
+.preview-stage .gc-sound[data-muted] .gc-sound__on{display:none}
+.preview-stage .gc-sound[data-muted] .gc-sound__off{display:block}
+/* 自动播放被浏览器拦下时，音乐键轻轻呼吸一下，提示可以点 */
+.preview-stage .gc-sound[data-hint]{animation:soundHint 1.7s ease-in-out infinite}
+@keyframes soundHint{0%,100%{box-shadow:0 0 0 0 rgba(215,91,112,0)}55%{box-shadow:0 0 0 7px rgba(215,91,112,.12)}}
+body.is-packaging .preview-stage .gc-dock{display:none}
+@media(max-width:560px){
+  .preview-stage .gc-dock{bottom:max(10px,env(safe-area-inset-bottom));padding:4px}
+  .preview-stage .gc-tool{width:42px;height:42px}
+}
 .preview-stage .gc-fallback{display:none!important}
 .preview-stage .gc-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){

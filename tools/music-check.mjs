@@ -82,7 +82,7 @@ const browser = await puppeteer.launch({
   await sleep(1000);
   const auto = await page.evaluate(() => ({
     pressed: document.getElementById('musicPlay').getAttribute('aria-pressed'),
-    hint: !document.getElementById('previewSound').hidden,
+    hint: document.getElementById('gcMusic').hasAttribute('data-hint'),
     osc: window.__audio.osc,
   }));
   if (auto.pressed === 'true') {
@@ -93,12 +93,12 @@ const browser = await puppeteer.launch({
     await tap(page, '#musicPlay'); // 停下来，继续测手动试听
   } else {
     check(auto.hint, '自动播放被拦时出现「开启声音」');
-    await page.click('#previewSound');
+    await page.click('#gcMusic');
     await sleep(900);
     const kicked = await page.evaluate(() => ({
       pressed: document.getElementById('musicPlay').getAttribute('aria-pressed'),
       osc: window.__audio.osc,
-      hint: !document.getElementById('previewSound').hidden,
+      hint: document.getElementById('gcMusic').hasAttribute('data-hint'),
     }));
     check(kicked.pressed === 'true' && kicked.osc > auto.osc, '点「开启声音」后音乐真的响起');
     check(!kicked.hint, '响起来后「开启声音」自动收起');
@@ -135,6 +135,23 @@ const browser = await puppeteer.launch({
   }));
   check(switched.pressed === 'true' && switched.osc > playing.osc, '试听中换旋律会接着播新曲');
   check(switched.trackPressed === 'true', '旋律选中态跟着切换');
+
+  // 切工具 / 进分享页都不该把音乐掐掉
+  await tap(page, '[data-tool="cover"]');
+  await sleep(600);
+  const kept = await page.evaluate(() => ({
+    pressed: document.getElementById('musicPlay').getAttribute('aria-pressed'),
+    osc: window.__audio.osc,
+  }));
+  check(kept.pressed === 'true' && kept.osc > switched.osc, '切到封面工具音乐继续播');
+
+  await tap(page, '#stagePack');
+  await sleep(600);
+  const packed = await page.evaluate(() => document.getElementById('musicPlay').getAttribute('aria-pressed'));
+  check(packed === 'true', '进入分享页音乐继续播');
+  await tap(page, '#stageEdit');
+  await tap(page, '[data-tool="music"]');
+  await sleep(300);
 
   // 关掉背景音乐：试听要停
   await tap(page, '#music');
@@ -174,6 +191,7 @@ const browser = await puppeteer.launch({
     stage: document.body.className,
   }));
   check(s.stage.includes('stage-card'), '卡片已打开');
+  check(s.created === 1, '一次手势只建一个 AudioContext（避免 iOS 第二个被挂起）');
   check(s.created >= 1 && s.osc > 0, '打开后音乐盒在排音符（osc=' + s.osc + '）');
   check(s.states.includes('running'), 'AudioContext 状态 running');
   await page.screenshot({ path: path.join(outDir, 'player-music.png') });

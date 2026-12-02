@@ -190,9 +190,11 @@
     burst();
     // quiet：生成器切 tab 触发的那次不发声——用户只是换个面板，不该突然响起音乐
     if (!quiet) {
-      Music.crack();
       Music.setTrack(card.musicTrack || 'musicbox', card.music !== '0');
+      // 先起音乐 context，再放蜡裂声：iOS 一次手势里连续 new 两个 AudioContext，
+      // 第二个经常被挂起，表现就是「点了火漆没音乐，点一下喇叭才有」。
       if (card.music !== '0') Music.start();
+      Music.crack();
     }
     soundBtn.hidden = false;
     syncSound();

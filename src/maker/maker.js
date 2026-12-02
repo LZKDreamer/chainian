@@ -189,7 +189,6 @@
   var stage = 'edit';
   function setStage(next) {
     stage = next === 'package' ? 'package' : 'edit';
-    if (stage === 'package') stopMusicPreview();
     document.body.classList.toggle('is-packaging', stage === 'package');
     // 分享页的预览条又窄又矮（手机上只有两百来像素），收起多余浮件，
     // 统一停在合着的封面，看的是"对方收到的那张卡"。
@@ -233,9 +232,18 @@
   var audition = window.CardMusic ? window.CardMusic.create({ persist: false }) : null;
   var musicPlay = $('#musicPlay');
   var musicPlayText = $('#musicPlayText');
-  var previewSound = $('#previewSound');
+  var dockMusic = $('#gcMusic');
 
   function setMusicPlaying(on) {
+    setMusicPlayButton(on);
+    if (dockMusic) {
+      dockMusic.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) dockMusic.removeAttribute('data-muted');
+      else dockMusic.setAttribute('data-muted', '');
+    }
+  }
+
+  function setMusicPlayButton(on) {
     if (!musicPlay) return;
     musicPlay.setAttribute('aria-pressed', on ? 'true' : 'false');
     if (musicPlayText) musicPlayText.textContent = on ? '停止试听' : '试听这段旋律';
@@ -258,11 +266,11 @@
   }
 
   function showSoundHint() {
-    if (previewSound && state.music) previewSound.hidden = false;
+    if (dockMusic && state.music) dockMusic.setAttribute('data-hint', '');
   }
 
   function hideSoundHint() {
-    if (previewSound) previewSound.hidden = true;
+    if (dockMusic) dockMusic.removeAttribute('data-hint');
   }
 
   // 封面就绪后先试一次自动播放：浏览器允许就直接响；被拦就亮出「开启声音」，
@@ -307,20 +315,19 @@
     });
   }
 
-  if (previewSound) {
-    previewSound.addEventListener('click', function () {
-      if (!state.music) { toast('背景音乐已关闭'); return; }
-      audition.setTrack(state.musicTrack, true);
-      audition.start();
-      setTimeout(function () {
-        if (audition.playing) { setMusicPlaying(true); hideSoundHint(); }
-        else toast('这个浏览器暂时放不出声音');
-      }, 400);
+  if (dockMusic) {
+    dockMusic.addEventListener('click', function () {
+      if (!state.music) { state.music = true; sync(); }
+      if (audition.playing) { stopMusicPreview(); return; }
+      if (!startMusicPreview()) toast('这个浏览器暂时放不出声音');
+      else hideSoundHint();
     });
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) stopMusicPreview();
+    if (!document.hidden || !audition) return;
+    // 切到后台时浏览器会挂起音频；回到前台再 resume，不主动停
+    if (audition.playing) audition.resume();
   });
 
   ['to', 'msg', 'from', 'seal'].forEach(function (k) {

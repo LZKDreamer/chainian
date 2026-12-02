@@ -619,16 +619,11 @@ export function createStage(
       const [iw, ih] = item.def.insert.size;
       item.insertSize.set(iw * item.w, ih * item.h);
       item.insert.position.set(((1 - iw) / 2) * item.w, 0, 0);
-      // Open, it's twice as wide. It shrinks to fit if it can stay big enough to read; on a
-      // narrow screen the inside with the message takes the middle and the cover runs off the
-      // left edge, the way you'd hold a card open to read it.
-      const fit = Math.min(1, (visW * 0.9) / (2 * item.w), (visH * 0.8) / item.h);
-      if (fit >= 0.72) {
-        item.spread = { s: fit, x: 0 };
-      } else {
-        const s = Math.min(1, (visW * 0.9) / item.w);
-        item.spread = { s, x: (-item.w * s) / 2 };
-      }
+      // Open, it's twice as wide. Shrink it so the whole spread stays visible —
+      // the inside illustration on the left and the letter on the right are one piece.
+      // (It used to run the cover off the left edge on phones; that hid half the card.)
+      const fit = Math.min(1, (visW * 0.86) / (2 * item.w), (visH * 0.8) / item.h);
+      item.spread = { s: fit, x: 0 };
     }
   }
 
